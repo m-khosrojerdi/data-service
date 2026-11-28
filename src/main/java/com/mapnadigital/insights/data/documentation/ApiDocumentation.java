@@ -34,12 +34,13 @@ public interface ApiDocumentation {
     String TOPIC_TREE_TAG = "Topic tree";
     String TOPIC_TREE_TAG_DESCRIPTION = "Hierarchy of the signals of the devices. The tree is stored in "
             + "`data_history.topic_tree`: the root nodes are the device types, their children are the serial numbers and "
-            + "the leaves are the `data` nodes that carry the unit and the description of a signal. The read paths "
-            + "apply the visibility rules of the caller (the devices granted to the caller are resolved over REST "
-            + "from `user-service` and `device-service`), so the same endpoint returns a different tree for an "
-            + "administrator, a manufacturer and a customer. Every endpoint expects the JWT access token, the "
-            + "`Accept-Language` header and the `sys` realm header, and answers with the `{code, message, body}` "
-            + "envelope; business errors are returned with HTTP 200 and reported in `code`.";
+            + "the leaves are the `data` nodes that carry the unit and the description of a signal. The serial nodes "
+            + "are built by joining the topic of the device type with the serial number of the device, which is "
+            + "resolved over REST from `device-service`; the read paths apply the visibility rules of the caller, so "
+            + "the same endpoint returns a different tree for an administrator, a manufacturer and a customer. Every "
+            + "endpoint expects the JWT access token, the `Accept-Language` header and the `sys` realm header, and "
+            + "answers with the `{code, message, body}` envelope; business errors are returned with HTTP 200 and "
+            + "reported in `code`.";
 
     String BASELINE_TAG = "Baselines";
     String BASELINE_TAG_DESCRIPTION = "Baseline value of a signal, used by the charts to draw the reference line "

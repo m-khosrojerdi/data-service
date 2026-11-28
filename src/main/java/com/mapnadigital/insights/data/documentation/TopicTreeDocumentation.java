@@ -38,12 +38,12 @@ public interface TopicTreeDocumentation {
 
     @Operation(
             summary = "Read the root of the topic tree of the caller",
-            description = "Returns the root nodes (the device types) of the devices granted to the caller, each one "
-                    + "with its `data` children and the serial nodes of the devices. The devices are resolved over "
-                    + "REST from `user-service` (`user-get-all-serial-by-access-level`), so the tree only contains "
-                    + "what the caller may see; a caller without devices is reported with the business code 9004. "
-                    + "Requires one of the ADMIN, CUSTOMER, MANUFACTURE or AGENCY roles. "
-                    + ApiDocumentation.ENVELOPE_NOTE
+            description = "Returns the root nodes (the device types) of the devices, each one with its `data` "
+                    + "children and the serial nodes of the devices. The devices are resolved over REST from "
+                    + "`device-service` (`device-get-all`) and every serial node is built by joining the topic of "
+                    + "the device type with the serial number of the device; a caller without devices is reported "
+                    + "with the business code 9004. Requires one of the ADMIN, CUSTOMER, MANUFACTURE or AGENCY "
+                    + "roles. " + ApiDocumentation.ENVELOPE_NOTE
     )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Root nodes returned; `body` is the list of roots "
@@ -94,11 +94,11 @@ public interface TopicTreeDocumentation {
     @Operation(
             summary = "Search the topic tree of the caller",
             description = "Returns the tree of the devices granted to the caller filtered by the given criteria. "
-                    + "`serialNumber` matches a part of the serial number, `deviceName` matches a part of the nick "
-                    + "name or of the device type name, `description` matches a part of the description of a node and "
-                    + "`company` restricts the result to the devices of that company (the caller must be a member of "
-                    + "it, otherwise the business code 9006 is returned). Without any criterion the whole tree of the "
-                    + "caller is returned. Requires one of the ADMIN, CUSTOMER, MANUFACTURE or AGENCY roles. "
+                    + "`serialNumber` matches a part of the serial number, `deviceName` matches a part of the device "
+                    + "type name, `description` matches a part of the description of a node and `company` restricts "
+                    + "the result to the devices of that company (the caller must be a member of it, otherwise the "
+                    + "business code 9006 is returned). Without any criterion the whole tree of the caller is "
+                    + "returned. Requires one of the ADMIN, CUSTOMER, MANUFACTURE or AGENCY roles. "
                     + ApiDocumentation.ENVELOPE_NOTE
     )
     @ApiResponses(value = {
@@ -114,7 +114,7 @@ public interface TopicTreeDocumentation {
     })
     @Parameters({
             @Parameter(name = "deviceName", in = ParameterIn.QUERY,
-                    description = "Part of the nick name or of the device type name", example = "boiler"),
+                    description = "Part of the device type name", example = "boiler"),
             @Parameter(name = "serialNumber", in = ParameterIn.QUERY,
                     description = "Part of the serial number of the device", example = "LW-0000000001042"),
             @Parameter(name = "description", in = ParameterIn.QUERY,

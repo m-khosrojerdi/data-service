@@ -3,7 +3,7 @@ spring:
     name: data-service
   cloud:
     config:
-      name: ${spring.application.name}, common-config, datasource, service, activemq
+      name: ${spring.application.name}, common-config, datasource, activemq
 ---
 spring:
   config:

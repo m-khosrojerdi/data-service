@@ -39,9 +39,6 @@ public class TopicTreeDto implements Serializable {
     @Schema(description = "Full topic path of the node", example = "lw_boiler/LW-0000000001042/data/temperature")
     private String path;
 
-    @Schema(description = "Nick name of the device, only set on the serial nodes", example = "Boiler of the plant")
-    private String deviceName;
-
     @Schema(description = "Identifier of the parent node; `null` for a root", example = "30")
     private Long parentId;
 
@@ -109,7 +106,6 @@ public class TopicTreeDto implements Serializable {
                 .code(code)
                 .topic(topic)
                 .path(path)
-                .deviceName(deviceName)
                 .parentId(parentId)
                 .isProperty(isProperty)
                 .description(description)

@@ -85,7 +85,7 @@ class OpenApiDocumentationTest {
                             .value("Publish a sample collected while the client was offline"))
                     .andExpect(jsonPath("$.paths['/topic-tree/search'].get.parameters[0].name").value("deviceName"))
                     .andExpect(jsonPath("$.paths['/topic-tree/search'].get.parameters[0].description")
-                            .value("Part of the nick name or of the device type name"))
+                            .value("Part of the device type name"))
                     .andExpect(jsonPath("$.paths['/topic-tree/children-tree/{parentId}'].get.parameters[0].in")
                             .value("path"))
                     .andExpect(jsonPath("$.paths['/topic-tree/get-all-by-ids'].get.parameters[0].example")

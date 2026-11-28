@@ -122,9 +122,9 @@ callers (`DataController`, `DataService.createExcel`, the baseline lookup) only 
 | `POST` | `/baseline` | `get` | Baseline of the requested topic/interval |
 | `PUT` | `/baseline` | `updateOrDelete` | Create/update/remove a baseline (`value == null` deletes it) |
 | `POST` | `/offline-data/publish` | `publish` | Persist data collected offline by a client (`OfflineDataDto`) |
-| `GET` | `/topic-tree/root-tree` | `rootTree` | Root topics with children |
+| `GET` | `/topic-tree/root-tree` | `rootTree` | Root topics with children; serial nodes are built by joining the device type topic with the device serial |
 | `GET` | `/topic-tree/children-tree/{parentId}` | `childrenTree` | Sub-tree of a node |
-| `GET` | `/topic-tree/search` | `search` | Topic search (`deviceName`, `serialNumber`, `description`, `company`) |
+| `GET` | `/topic-tree/search` | `search` | Topic search (`deviceName` = device type name, `serialNumber`, `description`, `company`) |
 | `GET` | `/topic-tree/get` | `getTopics` | Leaf topics of a device type (`?deviceTypeId=`) |
 | `GET` | `/topic-tree/get/{id}` | `getTopic` | Single topic (internal, used by `alarm-service`) |
 | `GET` | `/topic-tree/get-all-by-ids` | `getTopicsByIds` | Topics of the given ids (`?ids=1,2,3`), used by `alarm-service` for batched look-ups |

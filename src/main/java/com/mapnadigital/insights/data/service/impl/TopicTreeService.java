@@ -8,7 +8,6 @@ import com.mapnadigital.insights.data.dto.company.CompanyDto;
 import com.mapnadigital.insights.data.dto.device.DeviceDto;
 import com.mapnadigital.insights.data.dto.device.DeviceTypeDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
-import com.mapnadigital.insights.data.dto.userDevice.UserAssetDto;
 import com.mapnadigital.insights.data.mapper.TopicTreeMapper;
 import com.mapnadigital.insights.data.model.entity.TopicTree;
 import com.mapnadigital.insights.data.repository.TopicTreeRepository;
@@ -35,19 +34,17 @@ public class TopicTreeService implements ITopicTreeService {
 
     private static final Type SERIAL_NUMBERS_TYPE = new TypeToken<List<DeviceDto>>() {
     }.getType();
-    private static final Type USER_ASSET_VIEWS = new TypeToken<List<UserAssetDto>>() {
-    }.getType();
     private final TopicTreeRepository repository;
     private final ApiService apiService;
     private final DeviceTypeClient deviceTypeClient;
 
     @Override
     public List<TopicTreeDto> findParentsTree() {
-        List<DeviceDto> devices = apiService.get(ApiClient.USER_GET_ALL_SERIAL_NUMBER_BY_ACCESS_LEVEL, SERIAL_NUMBERS_TYPE);
-        if (devices.isEmpty()) {
+        List<DeviceDto> devices = apiService.get(ApiClient.DEVICE_GET_ALL, SERIAL_NUMBERS_TYPE);
+        if (devices == null || devices.isEmpty()) {
             throw new ServiceException("service.topicTree.common.emptyDevices.9004");
         }
-        return findTopicTrees(devices, getDevicesName(devices.stream().map(DeviceDto::getId).toList(), null));
+        return findTopicTrees(devices);
     }
 
     @Override
@@ -130,7 +127,7 @@ public class TopicTreeService implements ITopicTreeService {
             }
         }
         if (serialNumber == null && deviceName == null && description == null) {
-            return findTopicTrees(devices, getDevicesName(devices.stream().map(DeviceDto::getId).toList(), null));
+            return findTopicTrees(devices);
         } else if (serialNumber != null && !serialNumber.isEmpty()) {
             var searchDevices = devices.stream().filter(device ->
                     device.getSerialNumber().contains(serialNumber)
@@ -138,15 +135,15 @@ public class TopicTreeService implements ITopicTreeService {
             if (searchDevices.isEmpty()) {
                 throw new ServiceException("service.topicTree.findBySerialOrDescription.serialNumberNotExists.9005");
             }
-            return findTopicTrees(searchDevices, getDevicesName(devices.stream().map(DeviceDto::getId).toList(), null));
+            return findTopicTrees(searchDevices);
 
         } else if (deviceName != null && !deviceName.isEmpty()) {
-            var getAllDeviceNames = getDevicesName(devices.stream().map(DeviceDto::getId).toList(), deviceName);
             var searchDevices = devices.stream().filter(device ->
-                    getAllDeviceNames.containsKey(device.getSerialNumber())
+                    (device.getDeviceTypeName() != null && contains(device.getDeviceTypeName(), deviceName)) ||
+                            (device.getHubDeviceTypeName() != null && contains(device.getHubDeviceTypeName(), deviceName))
             ).toList();
 
-            return findTopicTrees(searchDevices, getAllDeviceNames);
+            return findTopicTrees(searchDevices);
         } else if (description != null && !description.isEmpty()) {
             var entities = repository.findByDescription(description);
             var deviceTypeNames = devices.stream().map(DeviceDto::getDeviceTypeName).toList();
@@ -159,8 +156,7 @@ public class TopicTreeService implements ITopicTreeService {
 
             }
             var dto = generateParentTree(
-                    Mappers.getMapper(TopicTreeMapper.class).sourcesToTargets(finalTopicTrees), devices,
-                    getDevicesName(devices.stream().map(DeviceDto::getId).toList(), null)
+                    Mappers.getMapper(TopicTreeMapper.class).sourcesToTargets(finalTopicTrees), devices
             );
             devices.clear();
             return dto;
@@ -181,7 +177,7 @@ public class TopicTreeService implements ITopicTreeService {
         }
     }
 
-    private List<TopicTreeDto> findTopicTrees(List<DeviceDto> devices, Map<String, String> nameDevices) {
+    private List<TopicTreeDto> findTopicTrees(List<DeviceDto> devices) {
         var deviceTypeNames = devices.stream()
                 .map(device -> device.getHubDeviceTypeName() != null ?
                         device.getHubDeviceTypeName() :
@@ -193,10 +189,10 @@ public class TopicTreeService implements ITopicTreeService {
         rootTopicTrees.addAll(
                 //find all TopicTrees that have `data` values
                 repository.findAllByTopicIsDataAndParent(rootTopicTrees.stream().map(TopicTree::getId).toList(), "%alarm%", sort));
-        return generateParentTree(Mappers.getMapper(TopicTreeMapper.class).sourcesToTargets(rootTopicTrees), devices, nameDevices);
+        return generateParentTree(Mappers.getMapper(TopicTreeMapper.class).sourcesToTargets(rootTopicTrees), devices);
     }
 
-    private List<TopicTreeDto> generateParentTree(List<TopicTreeDto> dtos, List<DeviceDto> deviceViews, Map<String, String> nameDevices) {
+    private List<TopicTreeDto> generateParentTree(List<TopicTreeDto> dtos, List<DeviceDto> deviceViews) {
         // Step 1: Create a map of ID to TreeNode (optimized to avoid parsing String -> Long multiple times)
         var nodes = dtos.stream()
                 .collect(Collectors.toMap(
@@ -218,11 +214,16 @@ public class TopicTreeService implements ITopicTreeService {
             var id = countId++;
             var cloneId = countId++;
 
+            // The serial node is the join of the device type (the root topic) and the serial number of the device.
+            var deviceTypeName = device.getHubDeviceTypeName() != null
+                    ? device.getHubDeviceTypeName()
+                    : device.getDeviceTypeName();
+
             // Initialize serial TopicTree node
             var serialNode = TopicTreeDto.builder()
                     .id(id)
                     .topic(device.getSerialNumber())
-                    .deviceName(nameDevices.get(device.getSerialNumber()))
+                    .path(deviceTypeName + SLASH + device.getSerialNumber())
                     .isProperty(0)
                     .hasChildren(true)
                     .build();
@@ -230,7 +231,8 @@ public class TopicTreeService implements ITopicTreeService {
             // Find the corresponding data node using a more efficient method
             var foundDataNode = topicTreesThatAreData.stream()
                     .filter(node -> node.getPath().contains(device.getDeviceTypeName() + SLASH) ||
-                            node.getPath().contains(device.getHubDeviceTypeName() + SLASH))
+                            (device.getHubDeviceTypeName() != null &&
+                                    node.getPath().contains(device.getHubDeviceTypeName() + SLASH)))
                     .findFirst();
 
             foundDataNode.ifPresent(dataNode -> {
@@ -264,17 +266,6 @@ public class TopicTreeService implements ITopicTreeService {
         }
         topicTrees.sort(Comparator.comparing(d -> d.getDescription() != null ? d.getDescription() : d.getTopic()));
         return topicTrees;
-    }
-
-    private Map<String, String> getDevicesName(List<Long> deviceIds, String deviceName) {
-        List<UserAssetDto> userAssetDTOS = apiService.get(ApiClient.USER_DEVICE_FIND_ALL_BY_USER_AND_DEVICE_IDS,
-                deviceIds.stream().map(String::valueOf).toList(), USER_ASSET_VIEWS
-        );
-        return deviceName != null ? userAssetDTOS.stream()
-                .filter(dto -> contains(dto.getNickName(), deviceName) || contains(dto.getDeviceTypeName(), deviceName))
-                .collect(Collectors.toMap(UserAssetDto::getSerialNumber, UserAssetDto::getNickName))
-                :
-                userAssetDTOS.stream().collect(Collectors.toMap(UserAssetDto::getSerialNumber, UserAssetDto::getNickName));
     }
 
     private boolean contains(String str1, String str2) {
