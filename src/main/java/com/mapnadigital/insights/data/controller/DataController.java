@@ -24,7 +24,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
@@ -51,7 +50,7 @@ public class DataController extends Base implements DataDocumentation {
 
     @Override
     @PostMapping({"/signal-selector", "get-data"})
-    @HasAnyRole(Role.CUSTOMER)
+    @HasAnyRole({Role.ADMIN, Role.ENGINEER})
     public ResponseBody<?> signalSelector(@Valid @RequestBody SignalSelectorDto view) {
 
         List<SignalDto> signalViews;
@@ -67,9 +66,8 @@ public class DataController extends Base implements DataDocumentation {
         }
 
         for (SignalDto signalView : signalViews) {
-            Duration inputDuration = DateTimeUtil.rondToMinutes(DateTimeUtil.postgresIntervalToDuration(signalView.getInterval()));
-            Duration computedDuration = DateTimeUtil.rondToMinutes(Duration.between(DateTimeUtil.toDateTime(view.getStartDate()), DateTimeUtil.toDateTime(view.getEndDate())).dividedBy(signalView.getSampleCount()));
-            String effectiveInterval = DateTimeUtil.durationToPostgresInterval(inputDuration.compareTo(computedDuration) > 0 ? inputDuration : computedDuration);
+            String effectiveInterval = DateTimeUtil.resolveEffectiveInterval(signalView.getInterval(),
+                    view.getStartDate(), view.getEndDate(), signalView.getSampleCount());
             String topic = HttpRequest.getUri().endsWith("get-data") ? getTopic(signalView.getParam(), signalView.getSerial()) : signalView.getTopic();
             TopicTreeDto topicTree = dataService.getTopicTree(topic);
             view.addValue(ValueDto.builder()

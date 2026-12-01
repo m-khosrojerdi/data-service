@@ -34,8 +34,9 @@ public interface DataDocumentation {
             summary = "Read the aggregated values of the selected signals",
             description = "Returns one `ValueDto` per requested signal with the aggregated samples of the requested "
                     + "period, the unit of the signal and its baseline value. The effective interval is the larger "
-                    + "of the interval of the signal and the period divided by `sampleCount`, rounded to minutes, so "
-                    + "the response never contains more points than the caller asked for. A signal is addressed "
+                    + "of the interval of the signal and the period divided by `sampleCount`, rounded up to whole "
+                    + "minutes with a 1-minute minimum, so the response never contains more points than the caller "
+                    + "asked for. A signal is addressed "
                     + "either by `topic` or, on `/data/get-data`, by `serial` and `param` (the device type is "
                     + "resolved over REST from `device-service`). When `stringSignals` is sent instead of `signals`, "
                     + "it is parsed as a comma separated list of `topic:isProperty` pairs. Requires the CUSTOMER "

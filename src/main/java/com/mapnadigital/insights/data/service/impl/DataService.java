@@ -27,6 +27,7 @@ import org.springframework.jms.annotation.JmsListener;
 import org.springframework.jms.core.JmsTemplate;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -140,7 +141,7 @@ public class DataService implements IDataService {
             List<ExportDataProjectionDto> data = dataRepository.aggregate(
                             signalDTO.getTopic(), exportRequest.getStartDate(), exportRequest.getEndDate(), signalDTO.getIsProperty(), signalDTO.getInterval(), signalDTO.getAggregation())
                     .stream().map(dataProjection -> {
-                        String[] dateTime = (exportRequest.getIsPersian() ? DateTimeUtil.toJalaliDateTime(dataProjection.getDateTime(), ZoneId.systemDefault()) : dataProjection.getDateTime().toString()).split(SPACE);
+                        String[] dateTime = (exportRequest.getIsPersian() ? DateTimeUtil.toJalaliDateTime(Timestamp.valueOf(dataProjection.getDateTime()), ZoneId.systemDefault()) : dataProjection.getDateTime().toString()).split(SPACE);
                         return ExportDataProjectionDto.builder()
                                 .date(dateTime[0])
                                 .time(dateTime[1])

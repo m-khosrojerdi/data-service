@@ -43,8 +43,9 @@ public class SignalDto implements Serializable {
             requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"0", "1"}, example = "0")
     private String isProperty;
 
-    @Schema(description = "Aggregation interval in the PostgreSQL interval syntax. The effective interval is the "
-            + "larger of this value and the period divided by `sampleCount`.", example = "1 hour")
+    @Schema(description = "Aggregation interval in the PostgreSQL interval syntax (`1 minute`, `1 hour`, "
+            + "`2 days`, ...). The effective interval is the larger of this value and the period divided by "
+            + "`sampleCount`, rounded up to whole minutes with a 1-minute minimum.", example = "1 hour")
     private String interval;
 
     @Schema(description = "Aggregation function applied by `data_history.fnc_get_aggr_data` (`avg`, `min`, `max`, "

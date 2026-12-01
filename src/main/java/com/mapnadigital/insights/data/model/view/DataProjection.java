@@ -1,12 +1,13 @@
 package com.mapnadigital.insights.data.model.view;
 
 import java.io.Serializable;
-import java.sql.Timestamp;
+import java.time.LocalDateTime;
 
 
 public interface DataProjection extends Serializable {
 
     Double getValue();
-    Timestamp getDateTime();
+
+    LocalDateTime getDateTime();
 
 }
