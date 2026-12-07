@@ -20,10 +20,13 @@ public interface TopicTreeMapper extends BaseMapper<TopicTree, TopicTreeDto> {
 
     @Override
     @Mapping(source = "parent.id", target = "parentId")
+    @Mapping(source = "isVisible", target = "visible")
+    @Mapping(target = "deviceModel", ignore = true)
     TopicTreeDto sourceToTarget(TopicTree source);
 
     @Override
     @Mapping(source = "parentId", target = "parent.id")
+    @Mapping(source = "visible", target = "isVisible")
     TopicTree targetToSource(TopicTreeDto target);
 
 }

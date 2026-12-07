@@ -7,7 +7,7 @@ package com.mapnadigital.insights.data.documentation;
  * handlers return {@code ResponseBody} instead of {@code ResponseEntity}, always with HTTP 200: business outcomes
  * are reported in {@code code} rather than in the HTTP status. A successful call carries {@code code} 200, a
  * rejected payload carries {@code code} 400, a caller without one of the accepted roles carries {@code code} 403,
- * and a failed look-up carries one of the {@code 9001}-{@code 9012} business codes. Only framework level failures
+ * and a failed look-up carries one of the {@code 9001}-{@code 9016} business codes. Only framework level failures
  * change the HTTP status: a missing or invalid JWT is answered with HTTP 401 and an unexpected exception with
  * HTTP 500, which is why those two descriptions are shared by every operation instead of being repeated in each
  * controller.</p>
@@ -181,8 +181,13 @@ public interface ApiDocumentation {
                   "parentId": null,
                   "isProperty": 0,
                   "description": "Boiler",
-                  "isVisible": true,
+                  "visible": true,
                   "unit": null,
+                  "dataType": null,
+                  "scanRate": null,
+                  "persistData": null,
+                  "alarmEvaluation": null,
+                  "deviceModel": null,
                   "hasChildren": true,
                   "children": [
                     {
@@ -193,8 +198,13 @@ public interface ApiDocumentation {
                       "parentId": 12,
                       "isProperty": 0,
                       "description": "Boiler of the plant",
-                      "isVisible": true,
+                      "visible": true,
                       "unit": null,
+                      "dataType": null,
+                      "scanRate": null,
+                      "persistData": null,
+                      "alarmEvaluation": null,
+                      "deviceModel": null,
                       "hasChildren": true,
                       "children": []
                     }
@@ -216,21 +226,46 @@ public interface ApiDocumentation {
                 "parentId": 30,
                 "isProperty": 1,
                 "description": "Water temperature",
-                "isVisible": true,
+                "visible": true,
                 "unit": "C",
+                "dataType": "Float",
+                "scanRate": "1000",
+                "persistData": true,
+                "alarmEvaluation": true,
+                "deviceModel": 12,
                 "hasChildren": false,
                 "children": []
               }
             }
             """;
 
+    String TOPIC_TREE_SAVE_REQUEST_EXAMPLE = """
+            {
+              "deviceTypeName": "ls_bs",
+              "tag": "acptt",
+              "description": "سنسور دما",
+              "unit": "k",
+              "dataType": "Float",
+              "scanRate": "1000",
+              "visible": true,
+              "persistData": true,
+              "alarmEvaluation": true,
+              "deviceModel": 10
+            }
+            """;
+
     String TOPIC_TREE_UPDATE_REQUEST_EXAMPLE = """
             {
-              "id": 31,
-              "topic": "temperature",
-              "description": "Water temperature",
-              "unit": "C",
-              "isVisible": true
+              "deviceTypeName": "ls_bb",
+              "tag": "acptt",
+              "description": "سنسور دمایتا",
+              "unit": "k",
+              "dataType": "Float",
+              "scanRate": "1000",
+              "visible": true,
+              "persistData": true,
+              "alarmEvaluation": true,
+              "deviceModel": 43
             }
             """;
 

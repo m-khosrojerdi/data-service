@@ -40,9 +40,9 @@ data-service
     ├── service/impl                   DataService, BaselineService, OfflineDataService,
     │                                  TopicTreeService
     ├── repository                     DataRepository, BaselineRepository,
-    │                                  TopicTreeRepository, IOfflineDataRepository
-    │                                  (+ repository/impl/OfflineDataRepository)
-    ├── model/entity                   Data, Baseline, TopicTree
+    │                                  TopicTreeRepository, TopicTreeDeviceModelRepository,
+    │                                  IOfflineDataRepository (+ repository/impl/OfflineDataRepository)
+    ├── model/entity                   Data, Baseline, TopicTree, TopicTreeDeviceModel
     ├── model/view                     DataProjection (native query projection)
     ├── api                            ApiClient, DeviceTypeClient (REST to device-service)
     ├── api/dto                        DeviceTypeName
@@ -52,7 +52,7 @@ data-service
 ```
 
 `src/main/resources` holds `bootstrap.yml` (Config Server), `application.yml` (`spring.sql.init.mode: always`),
-`schema.sql` (the `data_history` schema and the three sequences, executed before the Hibernate schema update) and
+`schema.sql` (the `data_history` schema and the four sequences, executed before the Hibernate schema update) and
 the two message bundles.
 
 ## Controller -> service -> dto flow
@@ -122,7 +122,7 @@ callers (`DataController`, `DataService.createExcel`, the baseline lookup) only 
 | `POST` | `/baseline` | `get` | Baseline of the requested topic/interval |
 | `PUT` | `/baseline` | `updateOrDelete` | Create/update/remove a baseline (`value == null` deletes it) |
 | `POST` | `/offline-data/publish` | `publish` | Persist data collected offline by a client (`OfflineDataDto`) |
-| `GET` | `/topic-tree/root-tree` | `rootTree` | Root topics with children; serial nodes are built by joining the device type topic with the device serial |
+| `GET` | `/topic-tree/root-tree` | `rootTree` | Root topics with children; serial nodes are built by joining the device type topic with the device serial. With `?deviceTypeName=` only the matching root and its direct children are returned. |
 | `GET` | `/topic-tree/children-tree/{parentId}` | `childrenTree` | Sub-tree of a node |
 | `GET` | `/topic-tree/search` | `search` | Topic search (`deviceName` = device type name, `serialNumber`, `description`, `company`) |
 | `GET` | `/topic-tree/get` | `getTopics` | Leaf topics of a device type (`?deviceTypeId=`) |
@@ -130,7 +130,9 @@ callers (`DataController`, `DataService.createExcel`, the baseline lookup) only 
 | `GET` | `/topic-tree/get-all-by-ids` | `getTopicsByIds` | Topics of the given ids (`?ids=1,2,3`), used by `alarm-service` for batched look-ups |
 | `GET` | `/topic-tree/root/get-all` | `getAllRoot` | All root topics |
 | `GET` | `/topic-tree/date` | `date` | Current date of the server, used to initialise the UI date pickers |
-| `PUT` | `/topic-tree/update` | `update` | Update topic metadata |
+| `POST` | `/topic-tree/save` | `save` | Create a tag under `{deviceTypeName}/data/{tag}`, creating the missing root and data nodes |
+| `PUT` | `/topic-tree/update` | `update` | Update `description`, `unit`, `dataType`, `scanRate`, `visible`, `persistData`, `alarmEvaluation` and `deviceModel` of the leaf addressed by `{deviceTypeName}/data/{tag}` |
+| `POST` | `/topic-tree/device-model/remove` | `removeDeviceModelAssignments` | Internal service-to-service cleanup: remove every tag assignment of a device model before `device-service` deletes it |
 
 `/topic-tree/get`, `/topic-tree/get/{id}`, `/topic-tree/get-all-by-ids` and
 `/topic-tree/root/get-all` are also published to other services through
@@ -180,7 +182,7 @@ live in `com.mapnadigital.insights.data.documentation.ApiDocumentation`, so a co
 instead of repeating prose.
 
 `OpenApiDocumentationTest` boots the four controllers in a plain MVC context (services mocked) and asserts that
-`/v3/api-docs` is generated with all fourteen paths, the four tags and the three security schemes.
+`/v3/api-docs` is generated with all fifteen paths, the four tags and the three security schemes.
 
 ## Asynchronous export
 
@@ -235,9 +237,10 @@ naming strategy of the runtime and stays aligned with the native statements of `
 | --- | --- | --- |
 | `Data` | `data_history.data` | Stored telemetry samples (`topic`, `date_time`, `value`) |
 | `Baseline` | `data_history.device_baseline_values` | Per-device/signal baseline used for comparisons; the device is referenced by `deviceId` only |
-| `TopicTree` | `data_history.topic_tree` | Signal hierarchy, topic paths and metadata |
+| `TopicTree` | `data_history.topic_tree` | Signal hierarchy, topic paths and tag metadata (`unit`, `data_type`, `scan_rate`, `is_visible`, `persist_data`, `alarm_evaluation`) |
+| `TopicTreeDeviceModel` | `data_history.topic_tree_device_model` | One-to-one assignment of a tag to a `device-service` device model (identifier only) |
 
-The three entities live in `com.mapnadigital.insights.data.model.entity` and are owned by this module; they were
+The four entities live in `com.mapnadigital.insights.data.model.entity` and are owned by this module; they were
 moved out of `map-common` so the module no longer imports an entity of the shared library. `DataApplication`
 declares `@EntityScan(basePackages = "com.mapnadigital.insights.data.model.entity")`.
 
@@ -249,7 +252,11 @@ the offline-ingestion path.
 ```
 TopicTree (data_history.topic_tree)
   ├── parent_id ──────────────► TopicTree.id          @ManyToOne(EAGER), self reference
-  └── id ◄──────────────────── Baseline.topic_tree_id @ManyToOne(LAZY),  one topic tree node has many baselines
+  ├── id ◄──────────────────── Baseline.topic_tree_id @ManyToOne(LAZY),  one topic tree node has many baselines
+  └── id ◄──────────────────── TopicTreeDeviceModel.topic_tree_id @ManyToOne(LAZY), one assignment per node
+
+TopicTreeDeviceModel (data_history.topic_tree_device_model)
+  └── device_model_id ────────► device.device_model.id  plain Long, the model belongs to device-service
 
 Baseline (data_history.device_baseline_values)
   └── device_id ──────────────► device.devices.id     plain Long, the device aggregate belongs to device-service
@@ -267,6 +274,7 @@ resolved from the topic over REST (`device-get-by-serial`) and only its identifi
 | Table | Primary key | Foreign keys | Unique constraints | Indexes |
 | --- | --- | --- | --- | --- |
 | `data_history.topic_tree` | `id` (sequence `data_history.topic_tree_id_seq`) | `fk_topic_tree_parent (parent_id -> data_history.topic_tree.id)` | `uk_topic_tree_topic_parent (topic, parent_id)` | `idx_topic_tree_parent (parent_id)`, `idx_topic_tree_path (path)` |
+| `data_history.topic_tree_device_model` | `id` (sequence `data_history.topic_tree_device_model_id_seq`) | `fk_topic_tree_device_model_topic_tree (topic_tree_id -> data_history.topic_tree.id)` | `uk_topic_tree_device_model_topic_tree (topic_tree_id)` | `idx_topic_tree_device_model_model (device_model_id)` |
 | `data_history.device_baseline_values` | `id` (sequence `data_history.device_baseline_values_id_seq`) | `fk_device_baseline_values_topic_tree (topic_tree_id -> data_history.topic_tree.id)` | `uk_device_baseline_values_device_topic_interval (device_id, topic_tree_id, interval)` | `idx_device_baseline_values_device (device_id)`, `idx_device_baseline_values_topic_tree (topic_tree_id)` |
 | `data_history.data` | `id` (sequence `data_history.data_id_seq`) | — | — | `idx_data_topic (topic)`, `idx_data_date_time (date_time)` |
 
@@ -274,6 +282,9 @@ Column notes:
 
 - `topic_tree.topic` and `topic_tree.log_time` are `not null`; `log_time` is a `timestamp(6)` column, which is why
   the entity maps it as `java.util.Date` (a `java.sql.Date` would generate a `date` column and lose the time).
+- `topic_tree_device_model.device_model_id` is a non-null `bigint` identifier of a `device-service` device model.
+  It is a plain identifier (no cross-schema foreign key) and is indexed by `idx_topic_tree_device_model_model`.
+  The unique `topic_tree_id` constraint keeps at most one model per tag; a missing row means the tag is unassigned.
 - `topic_tree.is_visible` is a `boolean`; `is_property`, `level` and `priority` are `integer`.
 - `device_baseline_values.device_id`, `topic_tree_id` and `value` are `not null`; `interval` is nullable because a
   baseline may be stored without an interval.
@@ -290,6 +301,7 @@ Every primary key is generated by a database sequence, never by the application.
 | Entity | Generator | Sequence | Column default |
 | --- | --- | --- | --- |
 | `TopicTree` | `topic_tree_seq` | `data_history.topic_tree_id_seq` | `nextval('data_history.topic_tree_id_seq')` |
+| `TopicTreeDeviceModel` | `topic_tree_device_model_seq` | `data_history.topic_tree_device_model_id_seq` | `nextval('data_history.topic_tree_device_model_id_seq')` |
 | `Baseline` | `device_baseline_values_seq` | `data_history.device_baseline_values_id_seq` | `nextval('data_history.device_baseline_values_id_seq')` |
 | `Data` | `data_seq` | `data_history.data_id_seq` | `nextval('data_history.data_id_seq')` |
 
@@ -325,7 +337,7 @@ sequence has to exist **before** Hibernate issues the `CREATE TABLE`. Two mechan
 
 1. **`src/main/resources/schema.sql`** is executed by Spring Boot (`spring.sql.init.mode: always` in
    `application.yml`) *before* the Hibernate schema update, because `spring.jpa.defer-datasource-initialization`
-   stays `false`. It creates the `data_history` schema and the three sequences with `IF NOT EXISTS`, so it is
+   stays `false`. It creates the `data_history` schema and the four sequences with `IF NOT EXISTS`, so it is
    idempotent: it never drops a table, truncates data or rewinds a sequence.
 2. **Hibernate itself** creates the sequences before the tables when they are missing (its schema migrator applies
    namespaces, then sequences, then tables, then indexes, then foreign keys). `SchemaGenerationTest` asserts that
@@ -367,6 +379,32 @@ names are now read over REST through `DeviceTypeApi` (`ServiceName.DEVICE_TYPE_G
 the device type table. `BaselineService` keeps using `ServiceName.DEVICE_FIND_BY_SERIAL` to resolve
 the device of a topic and now stores only its identifier.
 
+`TopicTreeService.save` and `TopicTreeService.update` validate a non-null `deviceModel` through
+`DeviceModelClient` (`device-model-get-by-id` -> `GET /device-model/get/{id}`). An unknown model is
+reported with business code 9013 and a model that does not belong to the requested device type with
+code 9017. The assignment itself is stored in `data_history.topic_tree_device_model`, not on the
+`TopicTree` row. `findRootTreeByDeviceTypeName` uses the same
+`TopicTreeRepository.findAllByTopicAndParentIsNull` query as the root tree and attaches the direct
+children through `findChildrenTreeFromParent`.
+
+`POST /topic-tree/save` and `PUT /topic-tree/update` share `TopicTreeRequestDto`
+(`deviceTypeName`, `tag`, `description`, `unit`, `dataType`, `scanRate`, `visible`, `persistData`,
+`alarmEvaluation`, `deviceModel`). Save validates the
+device type through `DeviceTypeClient.findAllNames()` (code 9015), rejects an existing tag path (code
+9014), and creates the root (`topic = deviceTypeName`) and data (`topic = data`) nodes when missing.
+Both endpoints resolve the leaf by `path = {deviceTypeName}/data/{tag}`; update does not rename it.
+The root and data nodes are structural and do not receive a device model.
+
+`POST /topic-tree/device-model/remove` is an internal cleanup endpoint called by `device-service`
+before it deletes a model (`topic-tree-remove-device-model`). It removes every
+`topic_tree_device_model` row that references the model, because the association is owned by this
+module and cannot be cascaded by a foreign key in `device-service`.
+
+The database migration is in
+[`db/migration/20261206-topic-tree-device-model.sql`](db/migration/20261206-topic-tree-device-model.sql).
+It creates the new table/sequence, backfills the assignments of real tag leaves
+(`{deviceTypeName}/data/{tag}`) and drops the old `topic_tree.device_model_id` column and its index.
+
 ## Notes
 
 - Queries are projection-based (`DataValueDto` on the chart path,
@@ -388,12 +426,12 @@ the device of a topic and now stores only its identifier.
 | --- | --- |
 | Compilation | `mvn -o clean test-compile` (44 main sources, 2 MapStruct implementations) |
 | Schema generation | `SchemaGenerationTest` — exports the PostgreSQL DDL and asserts the `data_history` schema, sequences, tables, keys, constraints, indexes and `nextval` defaults, and that every sequence is created before its table |
-| Application start-up | `DataApiServiceTest` boots the real application with `SPRING_PROFILES_ACTIVE=dev` (Config Server + PostgreSQL): Tomcat starts on `9005`, Hibernate creates the three tables without a DDL error and `SequenceSynchronizer` realigns the three sequences |
-| Tables and constraints | `data_history.topic_tree`, `data_history.device_baseline_values` and `data_history.data` exist with their primary keys, `uk_topic_tree_topic_parent`, `uk_device_baseline_values_device_topic_interval`, `fk_topic_tree_parent`, `fk_device_baseline_values_topic_tree` and the six indexes |
-| Sequences | `data_history.topic_tree_id_seq`, `data_history.device_baseline_values_id_seq` and `data_history.data_id_seq` exist in `data_history`; no sequence is created in `device` |
+| Application start-up | `DataApiServiceTest` boots the real application with `SPRING_PROFILES_ACTIVE=dev` (Config Server + PostgreSQL): Tomcat starts on `9005`, Hibernate creates the four tables without a DDL error and `SequenceSynchronizer` realigns the four sequences |
+| Tables and constraints | `data_history.topic_tree`, `data_history.topic_tree_device_model`, `data_history.device_baseline_values` and `data_history.data` exist with their primary keys, `uk_topic_tree_topic_parent`, `uk_topic_tree_device_model_topic_tree`, `uk_device_baseline_values_device_topic_interval`, `fk_topic_tree_parent`, `fk_topic_tree_device_model_topic_tree`, `fk_device_baseline_values_topic_tree` and their indexes |
+| Sequences | `data_history.topic_tree_id_seq`, `data_history.topic_tree_device_model_id_seq`, `data_history.device_baseline_values_id_seq` and `data_history.data_id_seq` exist in `data_history`; no sequence is created in `device` |
 | Direct SQL inserts | `INSERT INTO data_history.topic_tree (topic, log_time) VALUES (...)` without `id` returns `1`, `2`, … from the column default |
 | JPA inserts | `TopicTreeRepository.save`, `BaselineRepository.save` and `DataRepository.save` return entities with a generated `id`; the JPA and the direct SQL inserts share the same sequence |
-| OpenAPI | `OpenApiDocumentationTest` — `/v3/api-docs` returns the 14 paths, the 4 tags and the `JWT Token` / `Language` / `sys` security schemes |
+| OpenAPI | `OpenApiDocumentationTest` — `/v3/api-docs` returns the 15 paths, the 4 tags and the `JWT Token` / `Language` / `sys` security schemes |
 
 ```bash
 # unit tests only (no infrastructure needed)

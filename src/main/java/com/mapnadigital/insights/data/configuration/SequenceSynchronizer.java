@@ -39,6 +39,8 @@ public class SequenceSynchronizer implements ApplicationRunner {
      */
     private static final List<SequenceTable> SEQUENCES = List.of(
             new SequenceTable("data_history.topic_tree_id_seq", "data_history.topic_tree"),
+            new SequenceTable("data_history.topic_tree_device_model_id_seq",
+                    "data_history.topic_tree_device_model"),
             new SequenceTable("data_history.device_baseline_values_id_seq", "data_history.device_baseline_values"),
             new SequenceTable("data_history.data_id_seq", "data_history.data")
     );

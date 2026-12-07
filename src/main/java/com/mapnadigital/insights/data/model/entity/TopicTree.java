@@ -1,5 +1,6 @@
 package com.mapnadigital.insights.data.model.entity;
 
+import com.mapnadigital.insights.data.enumeration.DataType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -31,7 +32,9 @@ import java.util.Date;
  *     reserves a block of identifiers that a manual SQL insert could collide with. The PostgreSQL column default is
  *     declared as a dialect override and points at the same sequence, so a row inserted by hand without
  *     {@code id} also receives the next sequence value;</li>
- *     <li>{@code log_time} is a {@code timestamp} column, hence the {@link java.util.Date} mapping.</li>
+ *     <li>{@code log_time} is a {@code timestamp} column, hence the {@link java.util.Date} mapping;</li>
+ *     <li>the assignment to a device model of {@code device-service} is not stored on the node: it lives in the
+ *     {@link TopicTreeDeviceModel} integration entity, which references the model by its identifier.</li>
  * </ul>
  *
  * @author Mohammad Khosrojerdi khosrojerdi.mohammad@gmail.com
@@ -66,6 +69,10 @@ public class TopicTree implements Serializable {
         this.priority = topicTree.getPriority();
         this.isVisible = topicTree.getIsVisible();
         this.unit = topicTree.getUnit();
+        this.dataType = topicTree.getDataType();
+        this.scanRate = topicTree.getScanRate();
+        this.persistData = topicTree.getPersistData();
+        this.alarmEvaluation = topicTree.getAlarmEvaluation();
         this.hasChildren = hasChildren;
     }
 
@@ -108,6 +115,19 @@ public class TopicTree implements Serializable {
 
     @Column(name = "unit")
     private String unit;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "data_type")
+    private DataType dataType;
+
+    @Column(name = "scan_rate")
+    private String scanRate;
+
+    @Column(name = "persist_data")
+    private Boolean persistData;
+
+    @Column(name = "alarm_evaluation")
+    private Boolean alarmEvaluation;
 
     @Transient
     private Boolean hasChildren;

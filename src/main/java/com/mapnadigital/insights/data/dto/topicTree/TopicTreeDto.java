@@ -1,6 +1,7 @@
 package com.mapnadigital.insights.data.dto.topicTree;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.mapnadigital.insights.data.enumeration.DataType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -49,10 +50,26 @@ public class TopicTreeDto implements Serializable {
     private String description;
 
     @Schema(description = "Whether the node is visible in the UI", example = "true")
-    private Boolean isVisible;
+    private Boolean visible;
 
     @Schema(description = "Unit of the signal, only set on the `data` nodes", example = "C")
     private String unit;
+
+    @Schema(description = "Data type of the tag", example = "Float")
+    private DataType dataType;
+
+    @Schema(description = "Scan rate of the tag", example = "1000")
+    private String scanRate;
+
+    @Schema(description = "Whether the tag data is persisted", example = "true")
+    private Boolean persistData;
+
+    @Schema(description = "Whether the tag takes part in alarm evaluation", example = "true")
+    private Boolean alarmEvaluation;
+
+    @Schema(description = "Identifier of the device model this tag is assigned to; `null` when unassigned",
+            example = "12")
+    private Long deviceModel;
 
     @Schema(description = "Children of the node; an empty list on a leaf")
     private List<TopicTreeDto> children;
@@ -109,8 +126,13 @@ public class TopicTreeDto implements Serializable {
                 .parentId(parentId)
                 .isProperty(isProperty)
                 .description(description)
-                .isVisible(isVisible)
+                .visible(visible)
                 .unit(unit)
+                .dataType(dataType)
+                .scanRate(scanRate)
+                .persistData(persistData)
+                .alarmEvaluation(alarmEvaluation)
+                .deviceModel(deviceModel)
                 .children(children == null ? null : new ArrayList<>(children))
                 .hasChildren(hasChildren)
                 .level(level)

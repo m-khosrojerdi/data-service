@@ -3,7 +3,9 @@ package com.mapnadigital.insights.data.controller;
 import com.mapnadigital.insights.common.util.Constant;
 import com.mapnadigital.insights.common.util.Toolbox;
 import com.mapnadigital.insights.data.documentation.TopicTreeDocumentation;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDeviceModelRequestDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeRequestDto;
 import com.mapnadigital.insights.data.service.ITopicTreeService;
 import com.mapnadigital.insights.data.dto.topicTree.DateDto;
 import com.mapnadigital.insights.web.Base;
@@ -38,9 +40,12 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
     @Override
     @GetMapping("/root-tree")
     @HasAnyRole({Role.ADMIN, Role.CUSTOMER, Role.MANUFACTURE, Role.AGENCY})
-    public ResponseBody<List<TopicTreeDto>> rootTree() {
+    public ResponseBody<List<TopicTreeDto>> rootTree(
+            @RequestParam(name = "deviceTypeName", required = false) String deviceTypeName) {
         return responseEntityTemplate.response("controller.topicTree.getTopicTree.success.200",
-                service.findParentsTree()
+                deviceTypeName == null || deviceTypeName.isBlank()
+                        ? service.findParentsTree()
+                        : service.findRootTreeByDeviceTypeName(deviceTypeName)
         );
     }
 
@@ -105,11 +110,48 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
     }
 
     @Override
+    @PostMapping("/save")
+    @HasAnyRole(Role.ADMIN)
+    public ResponseBody<TopicTreeDto> save(@RequestBody TopicTreeRequestDto dto) {
+        var validation = validateRequest(dto);
+        if (validation != null) {
+            return validation;
+        }
+        return responseEntityTemplate.response("controller.topicTree.saveTopicTree.success.200",
+                service.save(dto));
+    }
+
+    @Override
     @PutMapping("/update")
     @HasAnyRole(Role.ADMIN)
-    public ResponseBody<TopicTreeDto> update(@RequestBody TopicTreeDto view) {
+    public ResponseBody<TopicTreeDto> update(@RequestBody TopicTreeRequestDto dto) {
+        var validation = validateRequest(dto);
+        if (validation != null) {
+            return validation;
+        }
         return responseEntityTemplate.response("controller.topicTree.updateTopicTree.success.200",
-                service.update(view));
+                service.update(dto));
+    }
+
+    @Override
+    @PostMapping("/device-model/remove")
+    @HasAnyRole(Role.ADMIN)
+    public ResponseBody<Integer> removeDeviceModelAssignments(
+            @RequestBody TopicTreeDeviceModelRequestDto dto) {
+        if (dto == null || dto.getDeviceModelId() == null) {
+            return responseEntityTemplate.response("service.topicTree.deviceModelAssignment.invalid.9018");
+        }
+        return responseEntityTemplate.response(
+                "controller.topicTree.removeDeviceModelAssignments.success.200",
+                service.removeDeviceModelAssignments(dto.getDeviceModelId()));
+    }
+
+    private ResponseBody<TopicTreeDto> validateRequest(TopicTreeRequestDto dto) {
+        if (dto == null || dto.getDeviceTypeName() == null || dto.getDeviceTypeName().isBlank()
+                || dto.getTag() == null || dto.getTag().isBlank()) {
+            return responseEntityTemplate.response("service.topicTree.save.invalidRequest.9016");
+        }
+        return null;
     }
 
     @Override

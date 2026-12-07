@@ -1,7 +1,9 @@
 package com.mapnadigital.insights.data.documentation;
 
 import com.mapnadigital.insights.data.dto.topicTree.DateDto;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDeviceModelRequestDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeRequestDto;
 import com.mapnadigital.insights.web.dto.ResponseBody;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -42,8 +44,10 @@ public interface TopicTreeDocumentation {
                     + "children and the serial nodes of the devices. The devices are resolved over REST from "
                     + "`device-service` (`device-get-all`) and every serial node is built by joining the topic of "
                     + "the device type with the serial number of the device; a caller without devices is reported "
-                    + "with the business code 9004. Requires one of the ADMIN, CUSTOMER, MANUFACTURE or AGENCY "
-                    + "roles. " + ApiDocumentation.ENVELOPE_NOTE
+                    + "with the business code 9004. When `deviceTypeName` is supplied, only the visible root whose "
+                    + "`topic` equals that device type name is returned together with its direct children, which "
+                    + "lets the UI load the tags of a device type before assigning one to a device model. Requires "
+                    + "one of the ADMIN, CUSTOMER, MANUFACTURE or AGENCY roles. " + ApiDocumentation.ENVELOPE_NOTE
     )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Root nodes returned; `body` is the list of roots "
@@ -56,12 +60,18 @@ public interface TopicTreeDocumentation {
             @ApiResponse(responseCode = "403", description = ApiDocumentation.FORBIDDEN_403, content = @Content),
             @ApiResponse(responseCode = "500", description = ApiDocumentation.INTERNAL_ERROR_500, content = @Content)
     })
+    @Parameters({
+            @Parameter(name = "deviceTypeName", in = ParameterIn.QUERY,
+                    description = "Optional name of a device type; when supplied, only the matching root and its "
+                            + "direct children are returned",
+                    example = "lw_boiler")
+    })
     @SecurityRequirements(value = {
             @SecurityRequirement(name = ACCESS_TOKEN),
             @SecurityRequirement(name = LANGUAGE),
             @SecurityRequirement(name = REALM)
     })
-    ResponseBody<List<TopicTreeDto>> rootTree();
+    ResponseBody<List<TopicTreeDto>> rootTree(String deviceTypeName);
 
     @Operation(
             summary = "Read the children of a topic tree node",
@@ -243,17 +253,23 @@ public interface TopicTreeDocumentation {
     ResponseBody<List<TopicTreeDto>> getAllRoot();
 
     @Operation(
-            summary = "Update the metadata of a topic tree node",
-            description = "Updates the description, the unit and the visibility of the node referenced by `id`. "
-                    + "`id` and `topic` are mandatory and the topic must match the stored one (business codes 9007, "
-                    + "9008 and 9009); changing `isVisible` is cascaded to the direct children of the node. Requires "
-                    + "the ADMIN role. " + ApiDocumentation.ENVELOPE_NOTE
+            summary = "Save a tag under a device type",
+            description = "Creates the leaf `{deviceTypeName}/data/{tag}`. The missing root "
+                    + "(`{deviceTypeName}`) and data (`{deviceTypeName}/data`) nodes are created first, with "
+                    + "`isProperty = 0`, `visible = true` (unless supplied) and `logTime` set to now; existing "
+                    + "intermediate nodes are "
+                    + "reused unchanged. The root and data nodes are structural and do not receive a device model. "
+                    + "The `deviceTypeName` is validated over REST from `device-service` (business code 9015), a "
+                    + "non-null `deviceModel` is validated through `device-model-get-by-id` (business code 9013) and "
+                    + "must belong to the requested device type (business code 9017), and an existing tag path is "
+                    + "rejected with the business code 9014. The assignment is stored in the tag-device-model "
+                    + "integration table. Requires the ADMIN role. " + ApiDocumentation.ENVELOPE_NOTE
     )
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Node updated; `body` is the updated node",
+            @ApiResponse(responseCode = "200", description = "Tag created; `body` is the created leaf",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(implementation = TopicTreeDto.class),
-                            examples = @ExampleObject(name = "Updated node",
+                            examples = @ExampleObject(name = "Created tag",
                                     value = ApiDocumentation.TOPIC_TREE_EXAMPLE))),
             @ApiResponse(responseCode = "401", description = ApiDocumentation.UNAUTHORIZED_401, content = @Content),
             @ApiResponse(responseCode = "403", description = ApiDocumentation.FORBIDDEN_403, content = @Content),
@@ -261,18 +277,84 @@ public interface TopicTreeDocumentation {
     })
     @RequestBody(
             required = true,
-            description = "Node to update. `id` and `topic` are mandatory; `description`, `unit` and "
-                    + "`isVisible` are optional.",
+            description = "Tag to create. `deviceTypeName` and `tag` are mandatory; `description`, `unit`, "
+                    + "`dataType` (`Float`, `Integer`, `Boolean`, `String`), `scanRate`, `visible`, `persistData`, "
+                    + "`alarmEvaluation` and `deviceModel` are optional.",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = TopicTreeDto.class),
-                    examples = @ExampleObject(name = "Node update",
+                    schema = @Schema(implementation = TopicTreeRequestDto.class),
+                    examples = @ExampleObject(name = "New tag",
+                            value = ApiDocumentation.TOPIC_TREE_SAVE_REQUEST_EXAMPLE)))
+    @SecurityRequirements(value = {
+            @SecurityRequirement(name = ACCESS_TOKEN),
+            @SecurityRequirement(name = LANGUAGE),
+            @SecurityRequirement(name = REALM)
+    })
+    ResponseBody<TopicTreeDto> save(TopicTreeRequestDto view);
+
+    @Operation(
+            summary = "Update a tag under a device type",
+            description = "Updates the leaf addressed by `{deviceTypeName}/data/{tag}`. The description, unit "
+                    + "and device model assignment are written as received; a null `deviceModel` deletes the "
+                    + "assignment and a non-null one is validated over REST from `device-service` (business code "
+                    + "9013) and must belong to the requested device type (business code 9017). `dataType`, "
+                    + "`scanRate`, `persistData` and `alarmEvaluation` are written when supplied. When `visible` is "
+                    + "supplied and differs, it is cascaded to the direct children. An unknown tag path is reported "
+                    + "with the business code 9008. Requires the ADMIN role. "
+                    + ApiDocumentation.ENVELOPE_NOTE
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Tag updated; `body` is the updated leaf",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = TopicTreeDto.class),
+                            examples = @ExampleObject(name = "Updated tag",
+                                    value = ApiDocumentation.TOPIC_TREE_EXAMPLE))),
+            @ApiResponse(responseCode = "401", description = ApiDocumentation.UNAUTHORIZED_401, content = @Content),
+            @ApiResponse(responseCode = "403", description = ApiDocumentation.FORBIDDEN_403, content = @Content),
+            @ApiResponse(responseCode = "500", description = ApiDocumentation.INTERNAL_ERROR_500, content = @Content)
+    })
+    @RequestBody(
+            required = true,
+            description = "Tag to update. `deviceTypeName` and `tag` identify the leaf; `description`, `unit`, "
+                    + "`dataType`, `scanRate`, `visible`, `persistData`, `alarmEvaluation` and `deviceModel` are "
+                    + "optional. A null `deviceModel` unassigns the tag.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = TopicTreeRequestDto.class),
+                    examples = @ExampleObject(name = "Tag update",
                             value = ApiDocumentation.TOPIC_TREE_UPDATE_REQUEST_EXAMPLE)))
     @SecurityRequirements(value = {
             @SecurityRequirement(name = ACCESS_TOKEN),
             @SecurityRequirement(name = LANGUAGE),
             @SecurityRequirement(name = REALM)
     })
-    ResponseBody<TopicTreeDto> update(TopicTreeDto view);
+    ResponseBody<TopicTreeDto> update(TopicTreeRequestDto view);
+
+    @Operation(
+            summary = "Remove the tag assignments of a device model",
+            description = "Internal service-to-service endpoint used by `device-service` before it deletes a device "
+                    + "model. Deletes every `topic_tree_device_model` row that references the supplied model. The "
+                    + "association is owned by this module, so `device-service` cannot cascade the delete through a "
+                    + "database foreign key. Requires the ADMIN role. " + ApiDocumentation.ENVELOPE_NOTE
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Assignments removed; `body` is the number of removed rows",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = Integer.class))),
+            @ApiResponse(responseCode = "401", description = ApiDocumentation.UNAUTHORIZED_401, content = @Content),
+            @ApiResponse(responseCode = "403", description = ApiDocumentation.FORBIDDEN_403, content = @Content),
+            @ApiResponse(responseCode = "500", description = ApiDocumentation.INTERNAL_ERROR_500, content = @Content)
+    })
+    @RequestBody(
+            required = true,
+            description = "Identifier of the device model whose assignments must be removed.",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = TopicTreeDeviceModelRequestDto.class),
+                    examples = @ExampleObject(name = "Device model", value = "{\"deviceModelId\": 12}")))
+    @SecurityRequirements(value = {
+            @SecurityRequirement(name = ACCESS_TOKEN),
+            @SecurityRequirement(name = LANGUAGE),
+            @SecurityRequirement(name = REALM)
+    })
+    ResponseBody<Integer> removeDeviceModelAssignments(TopicTreeDeviceModelRequestDto dto);
 
     @Operation(
             summary = "Read the current date of the server",

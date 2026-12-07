@@ -14,15 +14,15 @@ import java.util.Optional;
 public interface TopicTreeRepository extends JpaRepository<TopicTree, Long> {
 
     @Query("SELECT new TopicTree(T, (SELECT COUNT(c) > 0 FROM TopicTree c WHERE c.parent = T)) FROM TopicTree T " +
-            "WHERE topic IN (:TOPICS) AND parent IS NULL AND T.isVisible = true")
+            "WHERE topic IN (:TOPICS) AND parent IS NULL")
     List<TopicTree> findAllByTopicAndParentIsNull(@Param("TOPICS") List<String> topics, Sort sort);
 
     @Query("SELECT new TopicTree(T, (SELECT COUNT(c) > 0 FROM TopicTree c WHERE c.parent = T)) FROM TopicTree T " +
-            "WHERE parent.id IN (:PARENT_IDS) AND path NOT LIKE :ALARM AND T.isVisible = true")
+            "WHERE parent.id IN (:PARENT_IDS) AND path NOT LIKE :ALARM")
     List<TopicTree> findAllByTopicIsDataAndParent(@Param("PARENT_IDS") List<Long> parentIds, @Param("ALARM") String alarm, Sort sort);
 
     @Query("SELECT new TopicTree(T, (SELECT COUNT(c) > 0 FROM TopicTree c WHERE c.parent = T)) FROM TopicTree T " +
-            "WHERE parent.id IN :PARENT_ID AND T.isVisible = true")
+            "WHERE parent.id IN :PARENT_ID")
     List<TopicTree> findAllByParent(@Param("PARENT_ID") Long parentId);
 
     @Query("SELECT new TopicTree(T, (SELECT COUNT(c) > 0 FROM TopicTree c WHERE c.parent = T)) FROM TopicTree T WHERE parent.id IN " +
@@ -30,7 +30,7 @@ public interface TopicTreeRepository extends JpaRepository<TopicTree, Long> {
     List<TopicTree> findAllByDeviceType(@Param("DEVICE_TYPE_NAME") String deviceTpeName, @Param("ALARM") String alarm);
 
     @Query("SELECT new TopicTree(T, (SELECT COUNT(c) > 0 FROM TopicTree c WHERE c.parent = T)) FROM TopicTree T " +
-            "WHERE (T.parent.topic = :DEVICE_TYPE_NAME OR T.topic = :DEVICE_TYPE_NAME) AND T.path LIKE :HUB AND T.isVisible = true")
+            "WHERE (T.parent.topic = :DEVICE_TYPE_NAME OR T.topic = :DEVICE_TYPE_NAME) AND T.path LIKE :HUB")
     List<TopicTree> findHasHubDeviceTypeTopics(@Param("DEVICE_TYPE_NAME") String deviceTypeName, @Param("HUB") String hubName);
 
     @Query(value = """

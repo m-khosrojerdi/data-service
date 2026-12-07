@@ -19,4 +19,7 @@ public interface ApiClient {
     String DEVICE_TYPE_GET_BY_ID = "device-type-get-by-id";
     String DEVICE_TYPE_GET_ALL_NAMES = "device-type-get-all-names";
 
+    /** DEVICE_MODEL **/
+    String DEVICE_MODEL_GET_BY_ID = "device-model-get-by-id";
+
 }
