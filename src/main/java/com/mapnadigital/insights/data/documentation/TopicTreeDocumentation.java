@@ -38,6 +38,55 @@ import static com.mapnadigital.insights.web.enumeration.Swagger.LANGUAGE;
 @Tag(name = ApiDocumentation.TOPIC_TREE_TAG, description = ApiDocumentation.TOPIC_TREE_TAG_DESCRIPTION)
 public interface TopicTreeDocumentation {
 
+    String TAGS_EXAMPLE = """
+            {
+              "code": 200,
+              "message": "The tags of the device model were sent",
+              "body": [
+                {
+                  "id": 31,
+                  "code": 31,
+                  "topic": "pressure",
+                  "path": "lw_boiler/data/pressure",
+                  "parentId": 30,
+                  "isProperty": 0,
+                  "description": "Water pressure",
+                  "visible": true,
+                  "unit": "bar",
+                  "dataType": "Float",
+                  "scanRate": "1000",
+                  "round": 2,
+                  "operator": null,
+                  "persist": true,
+                  "alarmEvaluation": true,
+                  "deviceModel": 12,
+                  "hasChildren": false,
+                  "children": []
+                },
+                {
+                  "id": 32,
+                  "code": 32,
+                  "topic": "temperature",
+                  "path": "lw_boiler/data/temperature",
+                  "parentId": 30,
+                  "isProperty": 0,
+                  "description": "Water temperature",
+                  "visible": true,
+                  "unit": "C",
+                  "dataType": "Float",
+                  "scanRate": "1000",
+                  "round": 2,
+                  "operator": null,
+                  "persist": true,
+                  "alarmEvaluation": true,
+                  "deviceModel": 12,
+                  "hasChildren": false,
+                  "children": []
+                }
+              ]
+            }
+            """;
+
     @Operation(
             summary = "Read the root of the topic tree of the caller",
             description = "Returns the root nodes (the device types) of the devices, each one with its `data` "
@@ -278,8 +327,9 @@ public interface TopicTreeDocumentation {
     @RequestBody(
             required = true,
             description = "Tag to create. `deviceTypeName` and `tag` are mandatory; `description`, `unit`, "
-                    + "`dataType` (`Float`, `Integer`, `Boolean`, `String`), `scanRate`, `visible`, `persistData`, "
-                    + "`alarmEvaluation` and `deviceModel` are optional.",
+                    + "`dataType` (`Float`, `Integer`, `Boolean`, `String`), `scanRate`, `round` (decimal places), "
+                    + "`operator` (`+`, `-`, `*`, `/`), `visible`, `persistData`, `alarmEvaluation` and `deviceModel` "
+                    + "are optional.",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = TopicTreeRequestDto.class),
                     examples = @ExampleObject(name = "New tag",
@@ -297,7 +347,8 @@ public interface TopicTreeDocumentation {
                     + "and device model assignment are written as received; a null `deviceModel` deletes the "
                     + "assignment and a non-null one is validated over REST from `device-service` (business code "
                     + "9013) and must belong to the requested device type (business code 9017). `dataType`, "
-                    + "`scanRate`, `persistData` and `alarmEvaluation` are written when supplied. When `visible` is "
+                    + "`scanRate`, `round`, `operator`, `persistData` and `alarmEvaluation` are written when "
+                    + "supplied. When `visible` is "
                     + "supplied and differs, it is cascaded to the direct children. An unknown tag path is reported "
                     + "with the business code 9008. Requires the ADMIN role. "
                     + ApiDocumentation.ENVELOPE_NOTE
@@ -315,7 +366,8 @@ public interface TopicTreeDocumentation {
     @RequestBody(
             required = true,
             description = "Tag to update. `deviceTypeName` and `tag` identify the leaf; `description`, `unit`, "
-                    + "`dataType`, `scanRate`, `visible`, `persistData`, `alarmEvaluation` and `deviceModel` are "
+                    + "`dataType`, `scanRate`, `round`, `operator`, `visible`, `persistData`, `alarmEvaluation` and "
+                    + "`deviceModel` are "
                     + "optional. A null `deviceModel` unassigns the tag.",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = TopicTreeRequestDto.class),
@@ -355,6 +407,38 @@ public interface TopicTreeDocumentation {
             @SecurityRequirement(name = REALM)
     })
     ResponseBody<Integer> removeDeviceModelAssignments(TopicTreeDeviceModelRequestDto dto);
+
+    @Operation(
+            summary = "Read the tags assigned to a device model",
+            description = "Returns the tags of the topic tree that are assigned to the device model referenced by "
+                    + "`deviceModelId`. Every entry is a full tree node, so besides the identifier and the name the "
+                    + "caller receives the path, the description, the unit and the tag metadata; `deviceModel` is the "
+                    + "requested model and `code` mirrors `id`. The assignment is read from "
+                    + "`data_history.topic_tree_device_model`, where a tag belongs to one model at most. The list is "
+                    + "ordered by tag name and is empty when the model has no tag. Requires one of the ADMIN, "
+                    + "CUSTOMER, MANUFACTURE or AGENCY roles. " + ApiDocumentation.ENVELOPE_NOTE
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Tags returned; `body` is the list of the assigned tags, "
+                    + "empty when the model has no tag",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = TopicTreeDto.class),
+                            examples = @ExampleObject(name = "Tags of a device model", value = TAGS_EXAMPLE))),
+            @ApiResponse(responseCode = "401", description = ApiDocumentation.UNAUTHORIZED_401, content = @Content),
+            @ApiResponse(responseCode = "403", description = ApiDocumentation.FORBIDDEN_403, content = @Content),
+            @ApiResponse(responseCode = "500", description = ApiDocumentation.INTERNAL_ERROR_500, content = @Content)
+    })
+    @Parameters({
+            @Parameter(name = "deviceModelId", in = ParameterIn.PATH,
+                    description = "Identifier of the device model owned by `device-service`",
+                    required = true, example = "12")
+    })
+    @SecurityRequirements(value = {
+            @SecurityRequirement(name = ACCESS_TOKEN),
+            @SecurityRequirement(name = LANGUAGE),
+            @SecurityRequirement(name = REALM)
+    })
+    ResponseBody<List<TopicTreeDto>> tags(Long deviceModelId);
 
     @Operation(
             summary = "Read the current date of the server",

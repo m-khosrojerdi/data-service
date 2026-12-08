@@ -4,10 +4,11 @@ import com.mapnadigital.insights.common.execption.ServiceException;
 import com.mapnadigital.insights.data.api.DeviceModelClient;
 import com.mapnadigital.insights.data.api.DeviceTypeClient;
 import com.mapnadigital.insights.data.api.dto.DeviceModelDto;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeRequestDto;
+import com.mapnadigital.insights.data.enumeration.Operator;
 import com.mapnadigital.insights.data.model.entity.TopicTree;
 import com.mapnadigital.insights.data.model.entity.TopicTreeDeviceModel;
-import com.mapnadigital.insights.data.repository.TopicTreeDeviceModelRepository;
 import com.mapnadigital.insights.data.repository.TopicTreeRepository;
 import com.mapnadigital.insights.data.service.ITopicTreeDeviceModelService;
 import com.mapnadigital.insights.web.api.ApiService;
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -39,8 +41,6 @@ class TopicTreeServiceTest {
 
     @Mock
     private TopicTreeRepository repository;
-    @Mock
-    private TopicTreeDeviceModelRepository assignmentRepository;
     @Mock
     private ApiService apiService;
     @Mock
@@ -67,13 +67,21 @@ class TopicTreeServiceTest {
             }
             return entity;
         });
-        when(assignmentRepository.findByTopicTreeId(anyLong())).thenAnswer(invocation ->
+        when(topicTreeDeviceModelService.findOptionalByTopicTreeId(anyLong())).thenAnswer(invocation ->
                 Optional.ofNullable(assignments.get(invocation.getArgument(0))));
-        when(assignmentRepository.save(any(TopicTreeDeviceModel.class))).thenAnswer(invocation -> {
-            TopicTreeDeviceModel assignment = invocation.getArgument(0);
-            assignments.put(assignment.getTopicTree().getId(), assignment);
-            return assignment;
-        });
+        doAnswer(invocation -> {
+            TopicTree topicTree = invocation.getArgument(0);
+            Long deviceModelId = invocation.getArgument(1);
+            if (deviceModelId == null) {
+                assignments.remove(topicTree.getId());
+                return null;
+            }
+            TopicTreeDeviceModel assignment = new TopicTreeDeviceModel();
+            assignment.setTopicTree(topicTree);
+            assignment.setDeviceModelId(deviceModelId);
+            assignments.put(topicTree.getId(), assignment);
+            return null;
+        }).when(topicTreeDeviceModelService).replaceDeviceModel(any(TopicTree.class), any());
 
         var result = service.save(TopicTreeRequestDto.builder()
                 .deviceTypeName("ls_bs").tag("acptt").deviceModel(10L).build());
@@ -99,27 +107,36 @@ class TopicTreeServiceTest {
         TopicTree leaf = new TopicTree();
         leaf.setId(5L);
         leaf.setIsVisible(true);
+        Map<Long, TopicTreeDeviceModel> assignments = new HashMap<>();
         TopicTreeDeviceModel assignment = new TopicTreeDeviceModel();
         assignment.setTopicTree(leaf);
         assignment.setDeviceModelId(10L);
-        Map<Long, TopicTreeDeviceModel> assignments = new HashMap<>();
         assignments.put(5L, assignment);
 
         when(repository.findByPath("ls_bs/data/acptt")).thenReturn(Optional.of(leaf));
         when(repository.save(leaf)).thenReturn(leaf);
-        when(assignmentRepository.findByTopicTreeId(5L)).thenAnswer(invocation ->
+        when(topicTreeDeviceModelService.findOptionalByTopicTreeId(5L)).thenAnswer(invocation ->
                 Optional.ofNullable(assignments.get(invocation.getArgument(0))));
         doAnswer(invocation -> {
-            TopicTreeDeviceModel removed = invocation.getArgument(0);
-            assignments.remove(removed.getTopicTree().getId());
+            TopicTree topicTree = invocation.getArgument(0);
+            Long deviceModelId = invocation.getArgument(1);
+            if (deviceModelId == null) {
+                assignments.remove(topicTree.getId());
+                return null;
+            }
+            TopicTreeDeviceModel replaced = new TopicTreeDeviceModel();
+            replaced.setTopicTree(topicTree);
+            replaced.setDeviceModelId(deviceModelId);
+            assignments.put(topicTree.getId(), replaced);
             return null;
-        }).when(assignmentRepository).delete(any(TopicTreeDeviceModel.class));
+        }).when(topicTreeDeviceModelService).replaceDeviceModel(any(TopicTree.class), any());
 
         var result = service.update(TopicTreeRequestDto.builder()
                 .deviceTypeName("ls_bs").tag("acptt").deviceModel(null).build());
 
         assertNull(result.getDeviceModel());
-        verify(assignmentRepository).delete(assignment);
+        verify(topicTreeDeviceModelService).replaceDeviceModel(leaf, null);
+        assertTrue(assignments.isEmpty());
     }
 
     @Test
@@ -127,6 +144,94 @@ class TopicTreeServiceTest {
         when(topicTreeDeviceModelService.deleteAllByDeviceModelId(10L)).thenReturn(2);
 
         assertEquals(2, service.removeDeviceModelAssignments(10L));
+    }
+
+    @Test
+    void saveStoresTheValueFormattingOfTheLeaf() {
+        stubSave();
+
+        var result = service.save(TopicTreeRequestDto.builder()
+                .deviceTypeName("ls_bs").tag("acptt").round(2).operator(Operator.MULTIPLY).build());
+
+        assertEquals(2, result.getRound());
+        assertEquals(Operator.MULTIPLY, result.getOperator());
+        // The symbols are what the contract exposes, not the constant names.
+        assertEquals("*", result.getOperator().getSymbol());
+    }
+
+    @Test
+    void saveLeavesTheValueFormattingEmptyWhenItIsNotSupplied() {
+        stubSave();
+
+        var result = service.save(TopicTreeRequestDto.builder()
+                .deviceTypeName("ls_bs").tag("acptt").build());
+
+        assertNull(result.getRound());
+        assertNull(result.getOperator());
+    }
+
+    @Test
+    void updateWritesTheValueFormattingWhenItIsSupplied() {
+        TopicTree leaf = existingLeaf();
+        when(repository.findByPath("ls_bs/data/acptt")).thenReturn(Optional.of(leaf));
+        when(repository.save(leaf)).thenReturn(leaf);
+
+        var result = service.update(TopicTreeRequestDto.builder()
+                .deviceTypeName("ls_bs").tag("acptt").round(3).operator(Operator.DIVIDE).build());
+
+        assertEquals(3, result.getRound());
+        assertEquals(Operator.DIVIDE, result.getOperator());
+        assertEquals(3, leaf.getRound());
+        assertEquals(Operator.DIVIDE, leaf.getOperator());
+    }
+
+    @Test
+    void updateKeepsTheValueFormattingWhenItIsNotSupplied() {
+        TopicTree leaf = existingLeaf();
+        leaf.setRound(1);
+        leaf.setOperator(Operator.PLUS);
+        when(repository.findByPath("ls_bs/data/acptt")).thenReturn(Optional.of(leaf));
+        when(repository.save(leaf)).thenReturn(leaf);
+
+        var result = service.update(TopicTreeRequestDto.builder()
+                .deviceTypeName("ls_bs").tag("acptt").description("new").build());
+
+        assertEquals(1, result.getRound());
+        assertEquals(Operator.PLUS, result.getOperator());
+    }
+
+    @Test
+    void findTagsByDeviceModelIdDelegatesToTheAssignmentService() {
+        List<TopicTreeDto> tags = List.of(TopicTreeDto.builder().id(31L).topic("temperature").build());
+        when(topicTreeDeviceModelService.findTagsByDeviceModelId(12L)).thenReturn(tags);
+
+        assertEquals(tags, service.findTagsByDeviceModelId(12L));
+        verify(topicTreeDeviceModelService).findTagsByDeviceModelId(12L);
+    }
+
+    /**
+     * Stubs the save path used by the two tests that only assert the value formatting: the root, data and leaf nodes
+     * are created in order and receive the identifiers 1, 2 and 3.
+     */
+    private void stubSave() {
+        AtomicLong sequence = new AtomicLong(1);
+        when(deviceTypeClient.findAllNames()).thenReturn(List.of("ls_bs"));
+        when(repository.findByPath(anyString())).thenReturn(Optional.empty());
+        when(repository.save(any(TopicTree.class))).thenAnswer(invocation -> {
+            TopicTree entity = invocation.getArgument(0);
+            if (entity.getId() == null) {
+                entity.setId(sequence.getAndIncrement());
+            }
+            return entity;
+        });
+    }
+
+    private TopicTree existingLeaf() {
+        TopicTree leaf = new TopicTree();
+        leaf.setId(5L);
+        leaf.setPath("ls_bs/data/acptt");
+        leaf.setIsVisible(true);
+        return leaf;
     }
 
 }

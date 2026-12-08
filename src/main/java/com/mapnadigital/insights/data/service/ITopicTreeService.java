@@ -40,6 +40,17 @@ public interface ITopicTreeService {
      */
     int removeDeviceModelAssignments(Long deviceModelId);
 
+    /**
+     * Reads the tags assigned to a device model as full tree nodes.
+     * <p>
+     * The assignment belongs to {@code TopicTreeDeviceModel}, so the call is delegated to
+     * {@link ITopicTreeDeviceModelService}; this contract only exposes it next to the rest of the topic tree API.
+     *
+     * @param deviceModelId the identifier of the device model
+     * @return the assigned tags ordered by name; an empty list when the model has no tag
+     */
+    List<TopicTreeDto> findTagsByDeviceModelId(Long deviceModelId);
+
     List<TopicTreeDto> findChildrenTreeFromParent(Long parentId);
 
     List<TopicTreeDto> findBySerialOrDescription(String deviceName, String serialNumber, String description, Long companyId);

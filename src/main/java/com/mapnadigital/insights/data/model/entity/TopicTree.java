@@ -1,6 +1,7 @@
 package com.mapnadigital.insights.data.model.entity;
 
 import com.mapnadigital.insights.data.enumeration.DataType;
+import com.mapnadigital.insights.data.enumeration.Operator;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -33,6 +34,9 @@ import java.util.Date;
  *     declared as a dialect override and points at the same sequence, so a row inserted by hand without
  *     {@code id} also receives the next sequence value;</li>
  *     <li>{@code log_time} is a {@code timestamp} column, hence the {@link java.util.Date} mapping;</li>
+ *     <li>{@code operator} stores the symbol of the arithmetic operator ({@code +}, {@code -}, {@code *}, {@code /})
+ *     rather than the name of the {@link Operator} constant, so the column stays usable by the services that read
+ *     {@code data_history.topic_tree} directly;</li>
  *     <li>the assignment to a device model of {@code device-service} is not stored on the node: it lives in the
  *     {@link TopicTreeDeviceModel} integration entity, which references the model by its identifier.</li>
  * </ul>
@@ -71,7 +75,9 @@ public class TopicTree implements Serializable {
         this.unit = topicTree.getUnit();
         this.dataType = topicTree.getDataType();
         this.scanRate = topicTree.getScanRate();
-        this.persistData = topicTree.getPersistData();
+        this.round = topicTree.getRound();
+        this.operator = topicTree.getOperator();
+        this.persist = topicTree.getPersist();
         this.alarmEvaluation = topicTree.getAlarmEvaluation();
         this.hasChildren = hasChildren;
     }
@@ -123,8 +129,15 @@ public class TopicTree implements Serializable {
     @Column(name = "scan_rate")
     private String scanRate;
 
-    @Column(name = "persist_data")
-    private Boolean persistData;
+    @Column(name = "round")
+    private Integer round;
+
+    @Convert(converter = Operator.JpaConverter.class)
+    @Column(name = "operator")
+    private Operator operator;
+
+    @Column(name = "persist")
+    private Boolean persist;
 
     @Column(name = "alarm_evaluation")
     private Boolean alarmEvaluation;

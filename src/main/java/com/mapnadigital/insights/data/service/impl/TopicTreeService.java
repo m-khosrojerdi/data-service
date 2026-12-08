@@ -12,8 +12,6 @@ import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeRequestDto;
 import com.mapnadigital.insights.data.mapper.TopicTreeMapper;
 import com.mapnadigital.insights.data.model.entity.TopicTree;
-import com.mapnadigital.insights.data.model.entity.TopicTreeDeviceModel;
-import com.mapnadigital.insights.data.repository.TopicTreeDeviceModelRepository;
 import com.mapnadigital.insights.data.repository.TopicTreeRepository;
 import com.mapnadigital.insights.data.service.ITopicTreeDeviceModelService;
 import com.mapnadigital.insights.data.service.ITopicTreeService;
@@ -22,7 +20,6 @@ import com.mapnadigital.insights.web.api.ApiService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.mapstruct.factory.Mappers;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
@@ -41,7 +38,6 @@ public class TopicTreeService extends Base implements ITopicTreeService {
     private static final Type SERIAL_NUMBERS_TYPE = new TypeToken<List<DeviceDto>>() {
     }.getType();
     private final TopicTreeRepository repository;
-    private final TopicTreeDeviceModelRepository assignmentRepository;
     private final ITopicTreeDeviceModelService topicTreeDeviceModelService;
     private final ApiService apiService;
     private final DeviceTypeClient deviceTypeClient;
@@ -130,11 +126,13 @@ public class TopicTreeService extends Base implements ITopicTreeService {
         leaf.setUnit(dto.getUnit());
         leaf.setDataType(dto.getDataType());
         leaf.setScanRate(dto.getScanRate());
-        leaf.setPersistData(dto.getPersistData());
+        leaf.setRound(dto.getRound());
+        leaf.setOperator(dto.getOperator());
+        leaf.setPersist(dto.getPersistData());
         leaf.setAlarmEvaluation(dto.getAlarmEvaluation());
         try {
             TopicTree saved = repository.save(leaf);
-            replaceDeviceModel(saved, dto.getDeviceModel());
+            topicTreeDeviceModelService.replaceDeviceModel(saved, dto.getDeviceModel());
             return toDto(saved);
         } catch (Exception e) {
             throw new ServiceException("service.topicTree.update.databaseError.9012");
@@ -162,15 +160,21 @@ public class TopicTreeService extends Base implements ITopicTreeService {
         if (dto.getScanRate() != null) {
             entity.setScanRate(dto.getScanRate());
         }
+        if (dto.getRound() != null) {
+            entity.setRound(dto.getRound());
+        }
+        if (dto.getOperator() != null) {
+            entity.setOperator(dto.getOperator());
+        }
         if (dto.getPersistData() != null) {
-            entity.setPersistData(dto.getPersistData());
+            entity.setPersist(dto.getPersistData());
         }
         if (dto.getAlarmEvaluation() != null) {
             entity.setAlarmEvaluation(dto.getAlarmEvaluation());
         }
         try {
             TopicTree saved = repository.save(entity);
-            replaceDeviceModel(saved, dto.getDeviceModel());
+            topicTreeDeviceModelService.replaceDeviceModel(saved, dto.getDeviceModel());
             return toDto(saved);
         } catch (Exception e) {
             throw new ServiceException("service.topicTree.update.databaseError.9012");
@@ -185,9 +189,14 @@ public class TopicTreeService extends Base implements ITopicTreeService {
         return topicTreeDeviceModelService.deleteAllByDeviceModelId(deviceModelId);
     }
 
+    @Override
+    public List<TopicTreeDto> findTagsByDeviceModelId(Long deviceModelId) {
+        return topicTreeDeviceModelService.findTagsByDeviceModelId(deviceModelId);
+    }
+
     private TopicTreeDto toDto(TopicTree entity) {
         TopicTreeDto dto = map(TopicTreeMapper.class).sourceToTarget(entity);
-        assignmentRepository.findByTopicTreeId(entity.getId())
+        topicTreeDeviceModelService.findOptionalByTopicTreeId(entity.getId())
                 .ifPresent(assignment -> dto.setDeviceModel(assignment.getDeviceModelId()));
         return dto;
     }
@@ -196,13 +205,8 @@ public class TopicTreeService extends Base implements ITopicTreeService {
         if (entities == null || entities.isEmpty()) {
             return new ArrayList<>();
         }
-        Map<Long, Long> assignments = assignmentRepository
-                .findAllByTopicTreeIdIn(entities.stream().map(TopicTree::getId).toList())
-                .stream()
-                .collect(Collectors.toMap(
-                        assignment -> assignment.getTopicTree().getId(),
-                        TopicTreeDeviceModel::getDeviceModelId,
-                        (first, ignored) -> first));
+        Map<Long, Long> assignments = topicTreeDeviceModelService
+                .findDeviceModelIdsByTopicTreeIds(entities.stream().map(TopicTree::getId).toList());
         return entities.stream().map(entity -> {
             TopicTreeDto dto = map(TopicTreeMapper.class).sourceToTarget(entity);
             dto.setDeviceModel(assignments.get(entity.getId()));
@@ -222,21 +226,6 @@ public class TopicTreeService extends Base implements ITopicTreeService {
                 || !model.getDeviceTypeName().equalsIgnoreCase(deviceTypeName)) {
             throw new ServiceException("service.topicTree.save.deviceModelTypeMismatch.9017");
         }
-    }
-
-    private void replaceDeviceModel(TopicTree topicTree, Long deviceModelId) {
-        var existing = assignmentRepository.findByTopicTreeId(topicTree.getId());
-        if (deviceModelId == null) {
-            existing.ifPresent(assignmentRepository::delete);
-            return;
-        }
-        TopicTreeDeviceModel assignment = existing.orElseGet(() -> {
-            TopicTreeDeviceModel created = new TopicTreeDeviceModel();
-            created.setTopicTree(topicTree);
-            return created;
-        });
-        assignment.setDeviceModelId(deviceModelId);
-        assignmentRepository.save(assignment);
     }
 
     @Override

@@ -1,7 +1,9 @@
 package com.mapnadigital.insights.data.dto.topicTree;
 
 import com.mapnadigital.insights.data.enumeration.DataType;
+import com.mapnadigital.insights.data.enumeration.Operator;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -46,6 +48,15 @@ public class TopicTreeRequestDto implements Serializable {
 
     @Schema(description = "Scan rate of the tag", example = "1000")
     private String scanRate;
+
+    @Min(0)
+    @Schema(description = "Number of decimal places the value of the tag is rounded to; `0` means an integer value",
+            example = "2")
+    private Integer round;
+
+    @Schema(description = "Arithmetic operator of the tag: `+`, `-`, `*` or `/`", example = "*",
+            allowableValues = {"+", "-", "*", "/"})
+    private Operator operator;
 
     @Schema(description = "Whether the tag is visible in the UI", example = "true")
     private Boolean visible;

@@ -8,3 +8,4 @@ logs
 release.sh
 docker-compose.yml
 .env
+db

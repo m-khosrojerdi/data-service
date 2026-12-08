@@ -34,11 +34,13 @@ data-service
     ├── configuration                  SequenceSynchronizer (realigns the sequences with the tables)
     ├── controller                     DataController, OfflineDataController,
     │                                  BaselineController, TopicTreeController (extend Base)
-    ├── documentation                  ApiDocumentation (shared Swagger texts and examples)
-    ├── service (4 interfaces)         IDataService, IBaselineService,
-    │                                  IOfflineDataService, ITopicTreeService
+    ├── documentation                  ApiDocumentation (shared Swagger texts and examples,
+    │                                  one XxxDocumentation per controller)
+    ├── service (5 interfaces)         IDataService, IBaselineService,
+    │                                  IOfflineDataService, ITopicTreeService,
+    │                                  ITopicTreeDeviceModelService
     ├── service/impl                   DataService, BaselineService, OfflineDataService,
-    │                                  TopicTreeService
+    │                                  TopicTreeService, TopicTreeDeviceModelService
     ├── repository                     DataRepository, BaselineRepository,
     │                                  TopicTreeRepository, TopicTreeDeviceModelRepository,
     │                                  IOfflineDataRepository (+ repository/impl/OfflineDataRepository)
@@ -131,8 +133,9 @@ callers (`DataController`, `DataService.createExcel`, the baseline lookup) only 
 | `GET` | `/topic-tree/root/get-all` | `getAllRoot` | All root topics |
 | `GET` | `/topic-tree/date` | `date` | Current date of the server, used to initialise the UI date pickers |
 | `POST` | `/topic-tree/save` | `save` | Create a tag under `{deviceTypeName}/data/{tag}`, creating the missing root and data nodes |
-| `PUT` | `/topic-tree/update` | `update` | Update `description`, `unit`, `dataType`, `scanRate`, `visible`, `persistData`, `alarmEvaluation` and `deviceModel` of the leaf addressed by `{deviceTypeName}/data/{tag}` |
+| `PUT` | `/topic-tree/update` | `update` | Update `description`, `unit`, `dataType`, `scanRate`, `round`, `operator`, `visible`, `persistData`, `alarmEvaluation` and `deviceModel` of the leaf addressed by `{deviceTypeName}/data/{tag}` |
 | `POST` | `/topic-tree/device-model/remove` | `removeDeviceModelAssignments` | Internal service-to-service cleanup: remove every tag assignment of a device model before `device-service` deletes it |
+| `GET` | `/topic-tree/tags/{deviceModelId}` | `tags` | Tags assigned to a device model as full `TopicTreeDto` nodes, ordered by tag name |
 
 `/topic-tree/get`, `/topic-tree/get/{id}`, `/topic-tree/get-all-by-ids` and
 `/topic-tree/root/get-all` are also published to other services through
@@ -237,7 +240,7 @@ naming strategy of the runtime and stays aligned with the native statements of `
 | --- | --- | --- |
 | `Data` | `data_history.data` | Stored telemetry samples (`topic`, `date_time`, `value`) |
 | `Baseline` | `data_history.device_baseline_values` | Per-device/signal baseline used for comparisons; the device is referenced by `deviceId` only |
-| `TopicTree` | `data_history.topic_tree` | Signal hierarchy, topic paths and tag metadata (`unit`, `data_type`, `scan_rate`, `is_visible`, `persist_data`, `alarm_evaluation`) |
+| `TopicTree` | `data_history.topic_tree` | Signal hierarchy, topic paths and tag metadata (`unit`, `data_type`, `scan_rate`, `round`, `operator`, `is_visible`, `persist`, `alarm_evaluation`) |
 | `TopicTreeDeviceModel` | `data_history.topic_tree_device_model` | One-to-one assignment of a tag to a `device-service` device model (identifier only) |
 
 The four entities live in `com.mapnadigital.insights.data.model.entity` and are owned by this module; they were
@@ -388,8 +391,8 @@ code 9017. The assignment itself is stored in `data_history.topic_tree_device_mo
 children through `findChildrenTreeFromParent`.
 
 `POST /topic-tree/save` and `PUT /topic-tree/update` share `TopicTreeRequestDto`
-(`deviceTypeName`, `tag`, `description`, `unit`, `dataType`, `scanRate`, `visible`, `persistData`,
-`alarmEvaluation`, `deviceModel`). Save validates the
+(`deviceTypeName`, `tag`, `description`, `unit`, `dataType`, `scanRate`, `round`, `operator`, `visible`,
+`persistData`, `alarmEvaluation`, `deviceModel`). Save validates the
 device type through `DeviceTypeClient.findAllNames()` (code 9015), rejects an existing tag path (code
 9014), and creates the root (`topic = deviceTypeName`) and data (`topic = data`) nodes when missing.
 Both endpoints resolve the leaf by `path = {deviceTypeName}/data/{tag}`; update does not rename it.
@@ -400,10 +403,38 @@ before it deletes a model (`topic-tree-remove-device-model`). It removes every
 `topic_tree_device_model` row that references the model, because the association is owned by this
 module and cannot be cascaded by a foreign key in `device-service`.
 
+`GET /topic-tree/tags/{deviceModelId}` is the read side of the same relation: it returns every
+tag assigned to the model as a full `TopicTreeDto`, ordered by tag name. The endpoint is served by
+`TopicTreeController.tags`, which calls `ITopicTreeService.findTagsByDeviceModelId`; that method
+delegates to `ITopicTreeDeviceModelService.findTagsByDeviceModelId`, which reads the nodes with
+`TopicTreeDeviceModelRepository.findTopicTreesByDeviceModelId` (one JPQL join with the
+`hasChildren` sub-select) and maps them with `TopicTreeMapper`. The service writes `deviceModel`
+(known from the query) and mirrors `id` in `code`. A model without assignments (or an unknown
+model) yields an empty list.
+
 The database migration is in
 [`db/migration/20261206-topic-tree-device-model.sql`](db/migration/20261206-topic-tree-device-model.sql).
 It creates the new table/sequence, backfills the assignments of real tag leaves
 (`{deviceTypeName}/data/{tag}`) and drops the old `topic_tree.device_model_id` column and its index.
+
+The tag metadata columns added to `data_history.topic_tree` are created/back-filled by
+[`db/migration/20261206-topic-tree-tag-properties.sql`](db/migration/20261206-topic-tree-tag-properties.sql)
+(`data_type`, `scan_rate`, `persist_data`, `alarm_evaluation`) and
+[`db/migration/20261206-topic-tree-tag-round-operator.sql`](db/migration/20261206-topic-tree-tag-round-operator.sql)
+(`round`, `operator`, plus the `operator IN ('+','-','*','/')` and `round >= 0` constraints). Both
+scripts are idempotent.
+
+### Tag value formatting (`round` and `operator`)
+
+`round` is the number of decimal places the value of a tag is rounded to (`0` = integer value) and
+`operator` is the arithmetic operator of the tag, one of `+`, `-`, `*` or `/`. Both are optional and
+written on save/update when supplied; `round` is validated as `>= 0` and an unknown `operator` is
+rejected with `400 Bad Request`.
+
+The Java model keeps a strong type: `Operator` is an enum (`PLUS`, `MINUS`, `MULTIPLY`, `DIVIDE`).
+The constant names exist only because a Java identifier cannot be a symbol; the JSON contract and the
+`operator` column both carry the symbol (`"operator": "*"` in, `*` stored), mapped by
+`Operator.getSymbol()` / `Operator.fromSymbol(String)` and `Operator.JpaConverter`.
 
 ## Notes
 

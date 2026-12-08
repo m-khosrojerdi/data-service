@@ -146,6 +146,15 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
                 service.removeDeviceModelAssignments(dto.getDeviceModelId()));
     }
 
+    @Override
+    @GetMapping("/tags/{deviceModelId}")
+    @HasAnyRole({Role.ADMIN, Role.CUSTOMER, Role.MANUFACTURE, Role.AGENCY})
+    public ResponseBody<List<TopicTreeDto>> tags(@PathVariable("deviceModelId") Long deviceModelId) {
+        return responseEntityTemplate.response("controller.topicTree.getTags.success.200",
+                service.findTagsByDeviceModelId(deviceModelId)
+        );
+    }
+
     private ResponseBody<TopicTreeDto> validateRequest(TopicTreeRequestDto dto) {
         if (dto == null || dto.getDeviceTypeName() == null || dto.getDeviceTypeName().isBlank()
                 || dto.getTag() == null || dto.getTag().isBlank()) {
