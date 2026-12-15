@@ -9,3 +9,4 @@ release.sh
 docker-compose.yml
 .env
 db
+deploy.sh
