@@ -8,5 +8,12 @@ logs
 release.sh
 docker-compose.yml
 .env
-db
+db/*
+!db/migration/
+db/migration/*
+!db/migration/*.sql
 deploy.sh
+.kilo
+.vscode
+.angular
+data-service.tar
