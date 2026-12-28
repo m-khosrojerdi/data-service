@@ -1,4 +1,4 @@
-package com.mapnadigital.insights.data.api.dto;
+package com.mapnadigital.insights.data.api.dto.device;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

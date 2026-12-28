@@ -2,7 +2,7 @@ package com.mapnadigital.insights.data.controller;
 
 import com.google.gson.reflect.TypeToken;
 import com.mapnadigital.insights.common.util.DateTimeUtil;
-import com.mapnadigital.insights.data.api.ApiClient;
+import com.mapnadigital.insights.data.api.Api;
 import com.mapnadigital.insights.data.documentation.DataDocumentation;
 import com.mapnadigital.insights.data.dto.data.ExportRequestDto;
 import com.mapnadigital.insights.data.dto.data.SignalDto;
@@ -44,48 +44,47 @@ import static com.mapnadigital.insights.common.util.Constant.*;
 @RequiredArgsConstructor
 public class DataController extends Base implements DataDocumentation {
     private final ApiService apiService;
-    private final DataService dataService;
+    private final DataService service;
     private final BaselineService baselineService;
     private final ResponseEntityTemplate responseEntityTemplate;
 
     @Override
     @PostMapping({"/signal-selector", "get-data"})
     @HasAnyRole({Role.ADMIN, Role.ENGINEER})
-    public ResponseBody<?> signalSelector(@Valid @RequestBody SignalSelectorDto view) {
+    public ResponseBody<?> signalSelector(@Valid @RequestBody SignalSelectorDto dto) {
 
-        List<SignalDto> signalViews;
-        if (view.getStringSignals() != null && view.getSignals() == null) {
-            signalViews = Arrays.stream(view.getStringSignals().split(COMMA)).map(s -> {
+        List<SignalDto> signalDtos;
+        if (dto.getStringSignals() != null && dto.getSignals() == null) {
+            signalDtos = Arrays.stream(dto.getStringSignals().split(COMMA)).map(s -> {
                 SignalDto signalView = new SignalDto();
                 signalView.setTopic(s.split(COLON)[0]);
                 signalView.setIsProperty(s.split(COLON)[1]);
                 return signalView;
             }).toList();
         } else {
-            signalViews = view.getSignals();
+            signalDtos = dto.getSignals();
         }
 
-        for (SignalDto signalView : signalViews) {
-            String effectiveInterval = DateTimeUtil.resolveEffectiveInterval(signalView.getInterval(),
-                    view.getStartDate(), view.getEndDate(), signalView.getSampleCount());
-            String topic = HttpRequest.getUri().endsWith("get-data") ? getTopic(signalView.getParam(), signalView.getSerial()) : signalView.getTopic();
-            TopicTreeDto topicTree = dataService.getTopicTree(topic);
-            view.addValue(ValueDto.builder()
-                    .name(signalView.getTopic())
+        for (SignalDto signalDto : signalDtos) {
+            String effectiveInterval = DateTimeUtil.resolveEffectiveInterval(signalDto.getInterval(),
+                    dto.getStartDate(), dto.getEndDate(), signalDto.getSampleCount());
+            String topic = HttpRequest.getUri().endsWith("get-data") ? getTopic(signalDto.getParam(), signalDto.getSerial()) : signalDto.getTopic();
+            TopicTreeDto topicTree = service.getTopicTree(topic);
+            dto.addValue(ValueDto.builder()
+                    .name(signalDto.getTopic())
                     .effectiveInterval(effectiveInterval)
-                    .data(dataService.aggregate(topic, view.getStartDate(), view.getEndDate(), effectiveInterval, signalView))
+                    .data(service.aggregate(topic, dto.getStartDate(), dto.getEndDate(), effectiveInterval, signalDto))
                     .unit(topicTree.getUnit())
-                    .baselineValue(baselineService.getValue(topic, signalView.getInterval()))
-                    .param(signalView.getParam())
-                    .serial(signalView.getSerial())
+                    .baselineValue(baselineService.getValue(topic, signalDto.getInterval()))
+                    .param(signalDto.getParam())
+                    .serial(signalDto.getSerial())
                     .build());
         }
-        return responseEntityTemplate.response("controller.data.signalSelector.successful.200", view);
+        return responseEntityTemplate.response("controller.data.signalSelector.successful.200", dto);
     }
 
     private String getTopic(String param, String serial) {
-
-        DeviceDto deviceView = apiService.get(ApiClient.DEVICE_FIND_BY_SERIAL,
+        DeviceDto deviceView = apiService.get(Api.DEVICE_FIND_BY_SERIAL,
                 List.of(serial), new TypeToken<DeviceDto>() {
                 }.getType());
 
@@ -97,7 +96,7 @@ public class DataController extends Base implements DataDocumentation {
     @HasAnyRole(Role.CUSTOMER)
     public ResponseBody<SignalSelectorDto> signalSelectorExport(@Valid @RequestBody SignalSelectorDto view) {
 
-        view.setExportUuid(dataService.export(ExportRequestDto.builder().startDate(view.getStartDate())
+        view.setExportUuid(service.export(ExportRequestDto.builder().startDate(view.getStartDate())
                 .endDate(view.getEndDate()).signals(view.getSignals())
                 .isPersian(LocaleContextHolder.getLocale().equals(FA_LOCALE)).build()));
 
