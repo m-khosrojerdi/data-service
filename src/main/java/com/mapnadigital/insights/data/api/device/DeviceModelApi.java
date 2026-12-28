@@ -1,7 +1,8 @@
-package com.mapnadigital.insights.data.api;
+package com.mapnadigital.insights.data.api.device;
 
 import com.google.gson.reflect.TypeToken;
-import com.mapnadigital.insights.data.api.dto.DeviceModelDto;
+import com.mapnadigital.insights.data.api.Api;
+import com.mapnadigital.insights.data.api.dto.device.DeviceModelDto;
 import com.mapnadigital.insights.web.api.ApiService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,7 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class DeviceModelClient {
+public class DeviceModelApi {
 
     private final ApiService apiService;
 
@@ -33,7 +34,7 @@ public class DeviceModelClient {
      */
     public DeviceModelDto findById(Long id) {
         try {
-            return apiService.get(ApiClient.DEVICE_MODEL_GET_BY_ID,
+            return apiService.get(Api.DEVICE_MODEL_GET_BY_ID,
                     List.of(id.toString()),
                     new TypeToken<DeviceModelDto>() {
                     }.getType());

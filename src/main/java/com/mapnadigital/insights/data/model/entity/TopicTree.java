@@ -35,7 +35,9 @@ import java.util.Date;
  *     {@code id} also receives the next sequence value;</li>
  *     <li>{@code log_time} is a {@code timestamp} column, hence the {@link java.util.Date} mapping;</li>
  *     <li>{@code operator} stores the symbol of the arithmetic operator ({@code +}, {@code -}, {@code *}, {@code /})
- *     rather than the name of the {@link Operator} constant, so the column stays usable by the services that read
+ *     or the lowercase name of the aggregation function ({@code avg}, {@code min}, {@code max}, {@code sum},
+ *     {@code count}, {@code last}, {@code delta}, {@code stddev}) rather than the name of the {@link Operator}
+ *     constant, so the column stays usable by the services that read
  *     {@code data_history.topic_tree} directly;</li>
  *     <li>the assignment to a device model of {@code device-service} is not stored on the node: it lives in the
  *     {@link TopicTreeDeviceModel} integration entity, which references the model by its identifier.</li>

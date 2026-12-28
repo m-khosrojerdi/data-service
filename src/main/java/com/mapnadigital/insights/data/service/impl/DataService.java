@@ -8,11 +8,11 @@ import com.mapnadigital.insights.common.util.DateTimeUtil;
 import com.mapnadigital.insights.common.util.ExcelUtil;
 import com.mapnadigital.insights.common.util.StringUtil;
 import com.mapnadigital.insights.common.util.ZipUtil;
-import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.dto.data.DataValueDto;
 import com.mapnadigital.insights.data.dto.data.ExportDataProjectionDto;
 import com.mapnadigital.insights.data.dto.data.ExportRequestDto;
 import com.mapnadigital.insights.data.dto.data.SignalDto;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.repository.DataRepository;
 import com.mapnadigital.insights.data.service.IDataService;
 import com.mapnadigital.insights.web.client.NotificationApiClient;
@@ -161,4 +161,5 @@ public class DataService implements IDataService {
     public TopicTreeDto getTopicTree(String topic) {
         return topicTreeService.findByPath(topic.replaceFirst("(/[^/]+){2}", "$1"));
     }
+
 }

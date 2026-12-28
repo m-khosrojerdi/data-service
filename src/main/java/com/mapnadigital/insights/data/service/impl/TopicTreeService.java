@@ -2,9 +2,9 @@ package com.mapnadigital.insights.data.service.impl;
 
 import com.google.gson.reflect.TypeToken;
 import com.mapnadigital.insights.common.execption.ServiceException;
-import com.mapnadigital.insights.data.api.ApiClient;
-import com.mapnadigital.insights.data.api.DeviceModelClient;
-import com.mapnadigital.insights.data.api.DeviceTypeClient;
+import com.mapnadigital.insights.data.api.Api;
+import com.mapnadigital.insights.data.api.device.DeviceModelApi;
+import com.mapnadigital.insights.data.api.device.DeviceTypeApi;
 import com.mapnadigital.insights.data.dto.company.CompanyDto;
 import com.mapnadigital.insights.data.dto.device.DeviceDto;
 import com.mapnadigital.insights.data.dto.device.DeviceTypeDto;
@@ -40,12 +40,12 @@ public class TopicTreeService extends Base implements ITopicTreeService {
     private final TopicTreeRepository repository;
     private final ITopicTreeDeviceModelService topicTreeDeviceModelService;
     private final ApiService apiService;
-    private final DeviceTypeClient deviceTypeClient;
-    private final DeviceModelClient deviceModelClient;
+    private final DeviceTypeApi deviceTypeApi;
+    private final DeviceModelApi deviceModelApi;
 
     @Override
     public List<TopicTreeDto> findParentsTree() {
-        List<DeviceDto> devices = apiService.get(ApiClient.DEVICE_GET_ALL, SERIAL_NUMBERS_TYPE);
+        List<DeviceDto> devices = apiService.get(Api.DEVICE_GET_ALL, SERIAL_NUMBERS_TYPE);
         if (devices == null || devices.isEmpty()) {
             throw new ServiceException("service.topicTree.common.emptyDevices.9004");
         }
@@ -55,7 +55,7 @@ public class TopicTreeService extends Base implements ITopicTreeService {
     @Override
     public List<TopicTreeDto> findTopicsByDeviceType(Long deviceTypeId) {
 
-        DeviceTypeDto deviceType = apiService.get(ApiClient.DEVICE_TYPE_GET_BY_ID,
+        DeviceTypeDto deviceType = apiService.get(Api.DEVICE_TYPE_GET_BY_ID,
                 List.of(deviceTypeId.toString()),
                 new TypeToken<DeviceTypeDto>() {
                 }.getType());
@@ -65,7 +65,7 @@ public class TopicTreeService extends Base implements ITopicTreeService {
 
         List<TopicTree> topics;
         if (deviceType.getHasHub()) {
-            DeviceTypeDto hubDeviceType = apiService.get(ApiClient.DEVICE_TYPE_GET_BY_ID,
+            DeviceTypeDto hubDeviceType = apiService.get(Api.DEVICE_TYPE_GET_BY_ID,
                     List.of(deviceType.getHubId().toString()),
                     new TypeToken<DeviceTypeDto>() {
                     }.getType());
@@ -81,7 +81,7 @@ public class TopicTreeService extends Base implements ITopicTreeService {
         String deviceTypeName = dto.getDeviceTypeName();
         String tag = dto.getTag();
 
-        if (!deviceTypeClient.findAllNames().contains(deviceTypeName)) {
+        if (!deviceTypeApi.findAllNames().contains(deviceTypeName)) {
             throw new ServiceException("service.topicTree.save.deviceTypeNotFound.9015");
         }
         validateDeviceModel(dto.getDeviceModel(), deviceTypeName);
@@ -218,7 +218,7 @@ public class TopicTreeService extends Base implements ITopicTreeService {
         if (deviceModelId == null) {
             return;
         }
-        var model = deviceModelClient.findById(deviceModelId);
+        var model = deviceModelApi.findById(deviceModelId);
         if (model == null) {
             throw new ServiceException("service.topicTree.update.deviceModelNotFound.9013");
         }
@@ -255,13 +255,13 @@ public class TopicTreeService extends Base implements ITopicTreeService {
                                                         Long companyId) {
         List<CompanyDto> companies;
         if (companyId != null) {
-            companies = apiService.get(ApiClient.USER_GET_COMPANY, new TypeToken<List<CompanyDto>>() {
+            companies = apiService.get(Api.USER_GET_COMPANY, new TypeToken<List<CompanyDto>>() {
             }.getType());
             if (companies.stream().noneMatch(company -> company.getId().equals(companyId))) {
                 throw new ServiceException("service.topicTree.common.notExistsMembersInThisCompany.9006");
             }
         }
-        List<DeviceDto> devices = apiService.get(ApiClient.USER_GET_ALL_SERIAL_NUMBER_BY_ACCESS_LEVEL, SERIAL_NUMBERS_TYPE);
+        List<DeviceDto> devices = apiService.get(Api.USER_GET_ALL_SERIAL_NUMBER_BY_ACCESS_LEVEL, SERIAL_NUMBERS_TYPE);
         if (devices == null || devices.isEmpty()) {
             throw new ServiceException("service.topicTree.common.emptyDevices.9004");
         }
@@ -439,7 +439,7 @@ public class TopicTreeService extends Base implements ITopicTreeService {
 
     @Override
     public List<TopicTreeDto> findAllRoot() {
-        List<String> deviceTypeNames = deviceTypeClient.findAllNames();
+        List<String> deviceTypeNames = deviceTypeApi.findAllNames();
         if (deviceTypeNames.isEmpty()) {
             return List.of();
         }

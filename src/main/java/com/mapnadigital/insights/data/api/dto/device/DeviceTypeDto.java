@@ -1,4 +1,4 @@
-package com.mapnadigital.insights.data.api.dto;
+package com.mapnadigital.insights.data.api.dto.device;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,7 +20,7 @@ import java.io.Serializable;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class DeviceTypeName implements Serializable {
+public class DeviceTypeDto implements Serializable {
 
     /**
      * Name of the device type.

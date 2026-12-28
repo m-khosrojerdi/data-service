@@ -1,6 +1,6 @@
 package com.mapnadigital.insights.data.api;
 
-public interface ApiClient {
+public interface Api {
 
     String USER_SVC = "user-svc";
     String SMS_SVC = "sms-svc";

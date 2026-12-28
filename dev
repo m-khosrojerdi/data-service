@@ -3,6 +3,7 @@
 # Configuration
 HOST=back.mapnamind.com # Remote host IP or domain
 PROJECT_DIR=$(pwd)      # Current project directory
+PROJECT_ROOT=$(cd "$PROJECT_DIR/.." && pwd) # Directory holding the sibling modules built from the same sources
 # Extract module name and version from Maven POM file
 MODULE_NAME=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:artifactId" "$PROJECT_DIR/pom.xml")
 MODULE_VERSION=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:version" "$PROJECT_DIR/pom.xml")
@@ -70,9 +71,89 @@ sshKey() {
   fi
 }
 
+# Internal (sibling) dependencies
+internal_dependency_artifacts() {
+  # Function to print the sibling modules a POM depends on
+  xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t \
+    -m "//x:project/x:dependencies/x:dependency[x:groupId='com.mapnadigital.insights']" \
+    -v "x:artifactId" -n "$1" 2>/dev/null
+}
+
+internal_dependencies() {
+  # Function to print the sibling modules of this project, deepest dependency first.
+  # Maven resolves them from ~/.m2, so a stale installed jar makes this module fail
+  # to compile against sources that already changed (IntelliJ builds the sources instead).
+  local queue=() discovered=() artifact sibling index
+  local next=0
+
+  queue=($(internal_dependency_artifacts "$PROJECT_DIR/pom.xml"))
+  while [ $next -lt ${#queue[@]} ]; do
+    artifact="${queue[$next]}"
+    next=$((next + 1))
+    sibling="$PROJECT_ROOT/$artifact"
+    [ -f "$sibling/pom.xml" ] || continue
+    case " ${discovered[*]} " in
+    *" $artifact "*) continue ;;
+    esac
+    discovered+=("$artifact")
+    queue+=($(internal_dependency_artifacts "$sibling/pom.xml"))
+  done
+
+  for ((index = ${#discovered[@]} - 1; index >= 0; index--)); do
+    echo "${discovered[$index]}"
+  done
+}
+
+module_jar_file() {
+  # Function to print the installed jar path of a sibling module
+  local pom="$1" group version
+  group=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:groupId" "$pom" 2>/dev/null)
+  [ -n "$group" ] || group=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:parent/x:groupId" "$pom" 2>/dev/null)
+  version=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:version" "$pom" 2>/dev/null)
+  [ -n "$version" ] || version=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:parent/x:version" "$pom" 2>/dev/null)
+  local module
+  module=$(xmlstarlet sel -N x=http://maven.apache.org/POM/4.0.0 -t -v "//x:project/x:artifactId" "$pom" 2>/dev/null)
+  echo "$HOME/.m2/repository/${group//.//}/$module/$version/$module-$version.jar"
+}
+
+module_is_stale() {
+  # Function to check if a sibling module jar is missing or older than its sources
+  local pom="$1" force="$2" jar changed
+  [ "$force" = "force" ] && return 0
+  jar=$(module_jar_file "$pom")
+  [ -f "$jar" ] || return 0
+  changed=$(find "$(dirname "$pom")/src" "$pom" -newer "$jar" 2>/dev/null | head -1)
+  [ -n "$changed" ]
+}
+
+install_internal_dependencies() {
+  # Function to reinstall the sibling modules whose installed jar is out of date
+  local force="$1" module pom jar
+  while IFS= read -r module; do
+    [ -n "$module" ] || continue
+    pom="$PROJECT_ROOT/$module/pom.xml"
+    [ -f "$pom" ] || continue
+    if module_is_stale "$pom" "$force"; then
+      jar=$(module_jar_file "$pom")
+      if [ "$force" = "force" ]; then
+        echo "Reinstalling dependency $module..."
+        log "Reinstalling dependency $module..."
+      elif [ -f "$jar" ]; then
+        echo "Installing updated dependency $module (sources changed after the installed jar)..."
+        log "Installing updated dependency $module..."
+      else
+        echo "Installing missing dependency $module..."
+        log "Installing missing dependency $module..."
+      fi
+      mvn -f "$pom" clean install -Pdev -DskipTests=true || handle_error "Maven build failed for dependency $module."
+    fi
+  done < <(internal_dependencies)
+}
+
 # Build
 build() {
   # Function for building the Java project using Maven
+  install_internal_dependencies
   log "Building the project..."
   mvn -amd clean package -Pdev -DskipTests=true || handle_error "Maven build failed."
 }
@@ -120,6 +201,11 @@ build)
   check_dependencies
   build
   ;;
+deps)
+  # Force reinstall of the sibling modules this project depends on
+  check_dependencies
+  install_internal_dependencies force
+  ;;
 run)
   # Check dependencies, build the project, and run
   check_dependencies
@@ -156,7 +242,7 @@ log)
   ;;
 *)
   # Display usage information for invalid commands
-  echo "Usage: $0 {key|build|run|deploy|all|start|stop|restart|log}"
+  echo "Usage: $0 {key|build|deps|run|deploy|all|start|stop|restart|log}"
   exit 1
   ;;
 esac

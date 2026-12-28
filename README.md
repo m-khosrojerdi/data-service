@@ -29,33 +29,55 @@ annotations and JSON property names are unchanged.
 
 ```
 data-service
-└── com.mapnadigital.insights.data
-    ├── DataApplication                @EnableJpaRepositories, @EntityScan
-    ├── configuration                  SequenceSynchronizer (realigns the sequences with the tables)
-    ├── controller                     DataController, OfflineDataController,
-    │                                  BaselineController, TopicTreeController (extend Base)
-    ├── documentation                  ApiDocumentation (shared Swagger texts and examples,
-    │                                  one XxxDocumentation per controller)
-    ├── service (5 interfaces)         IDataService, IBaselineService,
-    │                                  IOfflineDataService, ITopicTreeService,
-    │                                  ITopicTreeDeviceModelService
-    ├── service/impl                   DataService, BaselineService, OfflineDataService,
-    │                                  TopicTreeService, TopicTreeDeviceModelService
-    ├── repository                     DataRepository, BaselineRepository,
-    │                                  TopicTreeRepository, TopicTreeDeviceModelRepository,
-    │                                  IOfflineDataRepository (+ repository/impl/OfflineDataRepository)
-    ├── model/entity                   Data, Baseline, TopicTree, TopicTreeDeviceModel
-    ├── model/view                     DataProjection (native query projection)
-    ├── api                            ApiClient, DeviceTypeClient (REST to device-service)
-    ├── api/dto                        DeviceTypeName
-    ├── mapper                         MapStruct mappers (BaselineDtoMapper, TopicTreeMapper)
-    ├── dto                            9 request/response DTOs
-    └── util/Constant                  queue/topic names and WebSocket message types
+├── .session/                               per-session work logs (see .session/README.md)
+├── AGENTS.md                               repository instructions for agents
+├── Dockerfile
+├── dev                                     build/run helper script
+├── pom.xml
+├── README.md
+├── db/
+│   └── migration/                          idempotent PostgreSQL migration scripts
+├── src/
+│   ├── main/
+│   │   ├── java/com/mapnadigital/insights/data/
+│   │   │   ├── DataApplication             @EnableJpaRepositories, @EntityScan
+│   │   │   ├── api                         ApiClient, DeviceTypeClient, DeviceModelClient
+│   │   │   │   └── dto                     DeviceTypeName, DeviceModelDto
+│   │   │   ├── configuration               SequenceSynchronizer
+│   │   │   ├── controller                  DataController, OfflineDataController,
+│   │   │   │                               BaselineController, TopicTreeController
+│   │   │   ├── documentation               ApiDocumentation + one XxxDocumentation per controller
+│   │   │   ├── dto/
+│   │   │   │   ├── baseline                BaselineDto
+│   │   │   │   ├── company                 CompanyDto
+│   │   │   │   ├── data                    DataValueDto, ExportDataProjectionDto,
+│   │   │   │   │                           ExportRequestDto, SignalDto, SignalSelectorDto, ValueDto
+│   │   │   │   ├── device                  DeviceDto, DeviceTypeDto
+│   │   │   │   ├── offlineData             OfflineDataDto
+│   │   │   │   └── topicTree               DateDto, TopicTreeDto, TopicTreeRequestDto,
+│   │   │   │                               TopicTreeDeviceModelRequestDto
+│   │   │   ├── enumeration                 DataType, DeviceTypeMobility, Operator, ServiceCommand
+│   │   │   ├── mapper                      BaselineDtoMapper, TopicTreeMapper
+│   │   │   ├── model/
+│   │   │   │   ├── entity                  Baseline, Data, TopicTree, TopicTreeDeviceModel
+│   │   │   │   └── view                    DataProjection (native query projection)
+│   │   │   ├── mqtt                        MqttPlugin (publishes PERSIST_RESTART refresh command)
+│   │   │   ├── repository                  BaselineRepository, DataRepository,
+│   │   │   │   │                           TopicTreeRepository, TopicTreeDeviceModelRepository,
+│   │   │   │   │                           IOfflineDataRepository
+│   │   │   │   └── impl                    OfflineDataRepository
+│   │   │   ├── service                     IDataService, IBaselineService, IOfflineDataService,
+│   │   │   │   │                           ITopicTreeService, ITopicTreeDeviceModelService
+│   │   │   │   └── impl                    DataService, BaselineService, OfflineDataService,
+│   │   │   │                               TopicTreeService, TopicTreeDeviceModelService
+│   │   │   └── util                        Constant
+│   │   └── resources                       bootstrap.yml, messages.properties, messages_fa.properties
+│   └── test/java/com/mapnadigital/insights/data/
+│       ├── controller                      TopicTreeControllerTest
+│       ├── enumeration                     OperatorTest
+│       ├── mqtt                            MqttPluginTest
+│       └── service/impl                    TopicTreeDeviceModelServiceTest, TopicTreeServiceTest
 ```
-
-`src/main/resources` holds `bootstrap.yml` (Config Server), `application.yml` (`spring.sql.init.mode: always`),
-`schema.sql` (the `data_history` schema and the four sequences, executed before the Hibernate schema update) and
-the two message bundles.
 
 ## Controller -> service -> dto flow
 
@@ -383,7 +405,7 @@ the device type table. `BaselineService` keeps using `ServiceName.DEVICE_FIND_BY
 the device of a topic and now stores only its identifier.
 
 `TopicTreeService.save` and `TopicTreeService.update` validate a non-null `deviceModel` through
-`DeviceModelClient` (`device-model-get-by-id` -> `GET /device-model/get/{id}`). An unknown model is
+`DeviceModelApi` (`device-model-get-by-id` -> `GET /device-model/get/{id}`). An unknown model is
 reported with business code 9013 and a model that does not belong to the requested device type with
 code 9017. The assignment itself is stored in `data_history.topic_tree_device_model`, not on the
 `TopicTree` row. `findRootTreeByDeviceTypeName` uses the same
@@ -393,7 +415,7 @@ children through `findChildrenTreeFromParent`.
 `POST /topic-tree/save` and `PUT /topic-tree/update` share `TopicTreeRequestDto`
 (`deviceTypeName`, `tag`, `description`, `unit`, `dataType`, `scanRate`, `round`, `operator`, `visible`,
 `persistData`, `alarmEvaluation`, `deviceModel`). Save validates the
-device type through `DeviceTypeClient.findAllNames()` (code 9015), rejects an existing tag path (code
+device type through `DeviceTypeApi.findAllNames()` (code 9015), rejects an existing tag path (code
 9014), and creates the root (`topic = deviceTypeName`) and data (`topic = data`) nodes when missing.
 Both endpoints resolve the leaf by `path = {deviceTypeName}/data/{tag}`; update does not rename it.
 The root and data nodes are structural and do not receive a device model.
@@ -422,19 +444,27 @@ The tag metadata columns added to `data_history.topic_tree` are created/back-fil
 (`data_type`, `scan_rate`, `persist_data`, `alarm_evaluation`) and
 [`db/migration/20261206-topic-tree-tag-round-operator.sql`](db/migration/20261206-topic-tree-tag-round-operator.sql)
 (`round`, `operator`, plus the `operator IN ('+','-','*','/')` and `round >= 0` constraints). Both
-scripts are idempotent.
+scripts are idempotent. The allowed values of `operator` are extended with the aggregation functions by
+[`db/migration/20261207-topic-tree-operator-aggregations.sql`](db/migration/20261207-topic-tree-operator-aggregations.sql),
+which drops and recreates `chk_topic_tree_operator` with the full list (`+ - * / avg min max sum count
+last delta stddev`) and is idempotent as well.
 
 ### Tag value formatting (`round` and `operator`)
 
 `round` is the number of decimal places the value of a tag is rounded to (`0` = integer value) and
-`operator` is the arithmetic operator of the tag, one of `+`, `-`, `*` or `/`. Both are optional and
-written on save/update when supplied; `round` is validated as `>= 0` and an unknown `operator` is
-rejected with `400 Bad Request`.
+`operator` is either an arithmetic operator (`+`, `-`, `*`, `/`) or one of the aggregation functions of
+`data_history.fnc_get_aggr_data` (`avg`, `min`, `max`, `sum`, `count`, `last`, `delta`, `stddev`).
+The aggregation names are accepted case-insensitively (`"AVG"` is accepted) and always stored
+lowercase (`avg`), so the column has a single canonical value. Both fields are optional and written on
+save/update when supplied; `round` is validated as `>= 0` and an unknown `operator` is rejected with
+`400 Bad Request`.
 
-The Java model keeps a strong type: `Operator` is an enum (`PLUS`, `MINUS`, `MULTIPLY`, `DIVIDE`).
+The Java model keeps a strong type: `Operator` is an enum (`PLUS`, `MINUS`, `MULTIPLY`, `DIVIDE`,
+`AVG`, `MIN`, `MAX`, `SUM`, `COUNT`, `LAST`, `DELTA`, `STDDEV`).
 The constant names exist only because a Java identifier cannot be a symbol; the JSON contract and the
-`operator` column both carry the symbol (`"operator": "*"` in, `*` stored), mapped by
-`Operator.getSymbol()` / `Operator.fromSymbol(String)` and `Operator.JpaConverter`.
+`operator` column both carry the symbol (`"operator": "*"` in, `*` stored; `"operator": "avg"` in,
+`avg` stored), mapped by `Operator.getSymbol()` / `Operator.fromSymbol(String)` and
+`Operator.JpaConverter`.
 
 ## Notes
 

@@ -1,9 +1,9 @@
 package com.mapnadigital.insights.data.service.impl;
 
 import com.mapnadigital.insights.common.execption.ServiceException;
-import com.mapnadigital.insights.data.api.DeviceModelClient;
-import com.mapnadigital.insights.data.api.DeviceTypeClient;
-import com.mapnadigital.insights.data.api.dto.DeviceModelDto;
+import com.mapnadigital.insights.data.api.device.DeviceModelApi;
+import com.mapnadigital.insights.data.api.device.DeviceTypeApi;
+import com.mapnadigital.insights.data.api.dto.device.DeviceModelDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeRequestDto;
 import com.mapnadigital.insights.data.enumeration.Operator;
@@ -44,9 +44,9 @@ class TopicTreeServiceTest {
     @Mock
     private ApiService apiService;
     @Mock
-    private DeviceTypeClient deviceTypeClient;
+    private DeviceTypeApi deviceTypeApi;
     @Mock
-    private DeviceModelClient deviceModelClient;
+    private DeviceModelApi deviceModelApi;
     @Mock
     private ITopicTreeDeviceModelService topicTreeDeviceModelService;
     @InjectMocks
@@ -56,8 +56,8 @@ class TopicTreeServiceTest {
     void saveStoresTheModelAssignmentOnlyOnTheLeaf() {
         Map<Long, TopicTreeDeviceModel> assignments = new HashMap<>();
         AtomicLong sequence = new AtomicLong(1);
-        when(deviceTypeClient.findAllNames()).thenReturn(List.of("ls_bs"));
-        when(deviceModelClient.findById(10L)).thenReturn(DeviceModelDto.builder()
+        when(deviceTypeApi.findAllNames()).thenReturn(List.of("ls_bs"));
+        when(deviceModelApi.findById(10L)).thenReturn(DeviceModelDto.builder()
                 .id(10L).model("m").deviceTypeId(1L).deviceTypeName("ls_bs").build());
         when(repository.findByPath(anyString())).thenReturn(Optional.empty());
         when(repository.save(any(TopicTree.class))).thenAnswer(invocation -> {
@@ -93,8 +93,8 @@ class TopicTreeServiceTest {
 
     @Test
     void saveRejectsAModelOfAnotherDeviceType() {
-        when(deviceTypeClient.findAllNames()).thenReturn(List.of("ls_bs"));
-        when(deviceModelClient.findById(10L)).thenReturn(DeviceModelDto.builder()
+        when(deviceTypeApi.findAllNames()).thenReturn(List.of("ls_bs"));
+        when(deviceModelApi.findById(10L)).thenReturn(DeviceModelDto.builder()
                 .id(10L).model("m").deviceTypeId(2L).deviceTypeName("other_type").build());
 
         assertThrows(ServiceException.class, () -> service.save(TopicTreeRequestDto.builder()
@@ -201,6 +201,32 @@ class TopicTreeServiceTest {
     }
 
     @Test
+    void saveStoresAnAggregationOperatorOfTheLeaf() {
+        stubSave();
+
+        var result = service.save(TopicTreeRequestDto.builder()
+                .deviceTypeName("ls_bs").tag("acptt").operator(Operator.AVG).build());
+
+        assertEquals(Operator.AVG, result.getOperator());
+        // The aggregation is stored by its lowercase name, not by the constant name.
+        assertEquals("avg", result.getOperator().getSymbol());
+    }
+
+    @Test
+    void updateWritesAnAggregationOperatorWhenItIsSupplied() {
+        TopicTree leaf = existingLeaf();
+        leaf.setOperator(Operator.MULTIPLY);
+        when(repository.findByPath("ls_bs/data/acptt")).thenReturn(Optional.of(leaf));
+        when(repository.save(leaf)).thenReturn(leaf);
+
+        var result = service.update(TopicTreeRequestDto.builder()
+                .deviceTypeName("ls_bs").tag("acptt").operator(Operator.AVG).build());
+
+        assertEquals(Operator.AVG, leaf.getOperator());
+        assertEquals("avg", result.getOperator().getSymbol());
+    }
+
+    @Test
     void findTagsByDeviceModelIdDelegatesToTheAssignmentService() {
         List<TopicTreeDto> tags = List.of(TopicTreeDto.builder().id(31L).topic("temperature").build());
         when(topicTreeDeviceModelService.findTagsByDeviceModelId(12L)).thenReturn(tags);
@@ -215,7 +241,7 @@ class TopicTreeServiceTest {
      */
     private void stubSave() {
         AtomicLong sequence = new AtomicLong(1);
-        when(deviceTypeClient.findAllNames()).thenReturn(List.of("ls_bs"));
+        when(deviceTypeApi.findAllNames()).thenReturn(List.of("ls_bs"));
         when(repository.findByPath(anyString())).thenReturn(Optional.empty());
         when(repository.save(any(TopicTree.class))).thenAnswer(invocation -> {
             TopicTree entity = invocation.getArgument(0);

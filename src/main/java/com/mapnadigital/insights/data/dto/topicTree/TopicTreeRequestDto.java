@@ -54,8 +54,10 @@ public class TopicTreeRequestDto implements Serializable {
             example = "2")
     private Integer round;
 
-    @Schema(description = "Arithmetic operator of the tag: `+`, `-`, `*` or `/`", example = "*",
-            allowableValues = {"+", "-", "*", "/"})
+    @Schema(description = "Operator of the tag: the arithmetic symbols `+`, `-`, `*`, `/` or the aggregation "
+            + "functions `avg`, `min`, `max`, `sum`, `count`, `last`, `delta`, `stddev` (case-insensitive, stored "
+            + "in lowercase)", example = "*",
+            allowableValues = {"+", "-", "*", "/", "avg", "min", "max", "sum", "count", "last", "delta", "stddev"})
     private Operator operator;
 
     @Schema(description = "Whether the tag is visible in the UI", example = "true")

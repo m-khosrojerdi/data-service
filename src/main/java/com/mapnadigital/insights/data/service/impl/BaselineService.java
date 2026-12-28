@@ -2,7 +2,7 @@ package com.mapnadigital.insights.data.service.impl;
 
 import com.google.gson.reflect.TypeToken;
 import com.mapnadigital.insights.common.execption.ServiceException;
-import com.mapnadigital.insights.data.api.ApiClient;
+import com.mapnadigital.insights.data.api.Api;
 import com.mapnadigital.insights.data.dto.baseline.BaselineDto;
 import com.mapnadigital.insights.data.dto.device.DeviceDto;
 import com.mapnadigital.insights.data.mapper.BaselineDtoMapper;
@@ -64,7 +64,7 @@ public class BaselineService implements IBaselineService {
     }
 
     private DeviceDto getDevice(String topic) {
-        return apiService.get(ApiClient.DEVICE_FIND_BY_SERIAL,
+        return apiService.get(Api.DEVICE_FIND_BY_SERIAL,
                 Collections.singletonList(topic.split(SLASH)[1]), new TypeToken<DeviceDto>() {
                 }.getType());
     }

@@ -6,6 +6,7 @@ import com.mapnadigital.insights.data.documentation.TopicTreeDocumentation;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDeviceModelRequestDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.dto.topicTree.TopicTreeRequestDto;
+import com.mapnadigital.insights.data.mqtt.MqttPlugin;
 import com.mapnadigital.insights.data.service.ITopicTreeService;
 import com.mapnadigital.insights.data.dto.topicTree.DateDto;
 import com.mapnadigital.insights.web.Base;
@@ -36,6 +37,15 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
 
     private final ITopicTreeService service;
     private final ResponseEntityTemplate responseEntityTemplate;
+
+    /**
+     * Announces a write of the topic tree to the consumer of the persisted topics ({@code mind-grpc-service}). The
+     * definitions are stored here and computed there, so every write that can change the topics has to be announced:
+     * a new tag, an updated tag and a removal of the device-model assignments. The announcement is sent after the
+     * service method returned, which is after its transaction committed, and it is asynchronous, so it never changes
+     * the answer of the endpoint.
+     */
+    private final MqttPlugin mqttPlugin;
 
     @Override
     @GetMapping("/root-tree")
@@ -117,8 +127,9 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
         if (validation != null) {
             return validation;
         }
-        return responseEntityTemplate.response("controller.topicTree.saveTopicTree.success.200",
-                service.save(dto));
+        TopicTreeDto saved = service.save(dto);
+        mqttPlugin.refresh();
+        return responseEntityTemplate.response("controller.topicTree.saveTopicTree.success.200", saved);
     }
 
     @Override
@@ -129,8 +140,9 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
         if (validation != null) {
             return validation;
         }
-        return responseEntityTemplate.response("controller.topicTree.updateTopicTree.success.200",
-                service.update(dto));
+        TopicTreeDto updated = service.update(dto);
+        mqttPlugin.refresh();
+        return responseEntityTemplate.response("controller.topicTree.updateTopicTree.success.200", updated);
     }
 
     @Override
@@ -141,9 +153,10 @@ public class TopicTreeController extends Base implements TopicTreeDocumentation 
         if (dto == null || dto.getDeviceModelId() == null) {
             return responseEntityTemplate.response("service.topicTree.deviceModelAssignment.invalid.9018");
         }
+        Integer removed = service.removeDeviceModelAssignments(dto.getDeviceModelId());
+        mqttPlugin.refresh();
         return responseEntityTemplate.response(
-                "controller.topicTree.removeDeviceModelAssignments.success.200",
-                service.removeDeviceModelAssignments(dto.getDeviceModelId()));
+                "controller.topicTree.removeDeviceModelAssignments.success.200", removed);
     }
 
     @Override

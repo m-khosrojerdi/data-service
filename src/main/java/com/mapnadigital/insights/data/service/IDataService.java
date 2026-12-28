@@ -1,9 +1,9 @@
 package com.mapnadigital.insights.data.service;
 
-import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 import com.mapnadigital.insights.data.dto.data.DataValueDto;
 import com.mapnadigital.insights.data.dto.data.ExportRequestDto;
 import com.mapnadigital.insights.data.dto.data.SignalDto;
+import com.mapnadigital.insights.data.dto.topicTree.TopicTreeDto;
 
 import java.util.List;
 
