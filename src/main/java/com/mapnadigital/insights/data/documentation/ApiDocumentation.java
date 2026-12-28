@@ -271,7 +271,7 @@ public interface ApiDocumentation {
               "dataType": "Float",
               "scanRate": "1000",
               "round": 2,
-              "operator": "*",
+              "operator": "avg",
               "visible": true,
               "persistData": true,
               "alarmEvaluation": true,

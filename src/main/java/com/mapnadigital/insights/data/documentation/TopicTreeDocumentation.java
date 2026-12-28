@@ -328,7 +328,8 @@ public interface TopicTreeDocumentation {
             required = true,
             description = "Tag to create. `deviceTypeName` and `tag` are mandatory; `description`, `unit`, "
                     + "`dataType` (`Float`, `Integer`, `Boolean`, `String`), `scanRate`, `round` (decimal places), "
-                    + "`operator` (`+`, `-`, `*`, `/`), `visible`, `persistData`, `alarmEvaluation` and `deviceModel` "
+                    + "`operator` (`+`, `-`, `*`, `/`, `avg`, `min`, `max`, `sum`, `count`, `last`, `delta`, "
+                    + "`stddev`), `visible`, `persistData`, `alarmEvaluation` and `deviceModel` "
                     + "are optional.",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = TopicTreeRequestDto.class),
@@ -348,7 +349,10 @@ public interface TopicTreeDocumentation {
                     + "assignment and a non-null one is validated over REST from `device-service` (business code "
                     + "9013) and must belong to the requested device type (business code 9017). `dataType`, "
                     + "`scanRate`, `round`, `operator`, `persistData` and `alarmEvaluation` are written when "
-                    + "supplied. When `visible` is "
+                    + "supplied. The `operator` accepts the arithmetic symbols (`+`, `-`, `*`, `/`) and the "
+                    + "aggregation functions of `fnc_get_aggr_data` (`avg`, `min`, `max`, `sum`, `count`, `last`, "
+                    + "`delta`, `stddev`) case-insensitively; an unknown value is rejected with `400 Bad Request`. "
+                    + "When `visible` is "
                     + "supplied and differs, it is cascaded to the direct children. An unknown tag path is reported "
                     + "with the business code 9008. Requires the ADMIN role. "
                     + ApiDocumentation.ENVELOPE_NOTE
@@ -359,6 +363,7 @@ public interface TopicTreeDocumentation {
                             schema = @Schema(implementation = TopicTreeDto.class),
                             examples = @ExampleObject(name = "Updated tag",
                                     value = ApiDocumentation.TOPIC_TREE_EXAMPLE))),
+            @ApiResponse(responseCode = "400", description = ApiDocumentation.VALIDATION_400, content = @Content),
             @ApiResponse(responseCode = "401", description = ApiDocumentation.UNAUTHORIZED_401, content = @Content),
             @ApiResponse(responseCode = "403", description = ApiDocumentation.FORBIDDEN_403, content = @Content),
             @ApiResponse(responseCode = "500", description = ApiDocumentation.INTERNAL_ERROR_500, content = @Content)
