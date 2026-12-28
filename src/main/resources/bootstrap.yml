@@ -11,7 +11,7 @@ spring:
       on-profile: dev
   cloud:
     config:
-      uri: http://config.mapnadigital.com
+      uri: http://testconfig.mapnamind.com
 ---
 spring:
   config:
@@ -19,4 +19,4 @@ spring:
       on-profile: prod
   cloud:
     config:
-      uri: http://config.mapnamind.com
+      uri: http://config.mapnadigital.com
